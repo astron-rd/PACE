@@ -6,6 +6,7 @@ on:
       - .github/workflows/benchmark.yaml
       - apps/**
       - bench/**
+      - '!**.md'
   workflow_dispatch:
 jobs:
   run:
