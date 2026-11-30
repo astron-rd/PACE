@@ -1,6 +1,6 @@
 import argparse
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
 
@@ -22,9 +22,9 @@ def main() -> None:
     )
     parser.add_argument(
         "--timestamp",
-        required=True,
         type=datetime.fromisoformat,
-        help="benchmark start time in ISO 8601 format with UTC offset",
+        default=datetime.now(UTC),
+        help="ISO 8601 time with UTC offset",
     )
     args = parser.parse_args()
 
