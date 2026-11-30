@@ -21,20 +21,39 @@ struct SignalInfo {
 };
 
 struct ObservationInfo {
+  ObservationInfo() = default;
+
+  explicit ObservationInfo(hdf5::node::Dataset &dataset) {
+    const hdf5::attribute::AttributeManager &attrs = dataset.attributes;
+
+    size_t samples;
+    attrs["samples"].read(samples);
+
+    float channel_width;
+    attrs["channel_width"].read(channel_width);
+
+    attrs["channels"].read(channels);
+    attrs["integration_time"].read(sampling_period);
+    attrs["peak_frequency"].read(peak_frequency);
+
+    bandwidth = static_cast<float>(channels) * channel_width;
+    duration = static_cast<float>(samples) * sampling_period;
+  }
+
   // Duration of the observation in seconds
-  float duration;
+  float duration{0.0f};
 
   // Duration of a sample in seconds
-  float sampling_period;
+  float sampling_period{0.0f};
 
   // Highest frequency in the observation (MHz)
-  float peak_frequency;
+  float peak_frequency{0.0f};
 
   // Bandwith in MHz
-  float bandwidth;
+  float bandwidth{0.0f};
 
   // Number of channel
-  size_t channels;
+  size_t channels{0};
 };
 
 struct DedispersionConstraints {

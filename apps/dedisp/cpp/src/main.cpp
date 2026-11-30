@@ -76,32 +76,9 @@ xt::xarray<T> load_dataset_to_xtensor(hdf5::node::Dataset &dataset) {
 int main(int argc, const char *argv[]) {
   const cxxopts::ParseResult cli_options = parse_arguments(argc, argv);
 
-  // Observation details
-  const dedisp::ObservationInfo observation{
-      30.0f,    // duration (s)
-      250.0e-6, // integration time (s)
-      1581.0f,  // max. frequency (MHz)
-      100.0f,   // bandwidth (MHz)
-      1024      // channel count
-  };
-
-  // Mock signal parameters: RMS noise floor, DM, pulse arrival time, and signal
-  // amplitude.
-  constexpr float default_intensity = 25.0f;
-  const dedisp::SignalInfo mock_signal{
-      25.0f,            // RMS noise
-      41.159f,          // DM (pc cm^-3)
-      3.14159f,         // Arrival time (s)
-      default_intensity // signal amplitude
-  };
-
   // Dedispersion plan constraints: start DM, end DM, pulse width (ms), smearing
   // tolerance.
   const dedisp::DedispersionConstraints constraints(cli_options);
-
-  const float frequency_resolution =
-      observation.bandwidth / observation.channels; // MHz
-  const size_t n_samples = observation.duration / observation.sampling_period;
 
   auto input_timer = std::make_unique<dedisp::benchmark::Timer>();
   auto plan_timer = std::make_unique<dedisp::benchmark::Timer>();
@@ -111,6 +88,7 @@ int main(int argc, const char *argv[]) {
   std::cout << "Reading input from HDF5..." << std::endl;
   input_timer->start();
 
+  dedisp::ObservationInfo observation;
   xt::xarray<uint8_t> input;
   {
     using namespace hdf5;
@@ -125,9 +103,16 @@ int main(int argc, const char *argv[]) {
     file::File input_file = file::open(h5_file_path);
     node::Group root_node = input_file.root();
 
+    // Load the observation parameters and simulated signal from the dynspec
+    // dataset
     node::Dataset signal_ds = root_node.get_dataset("dynspec");
+    observation = dedisp::ObservationInfo(signal_ds);
     input = load_dataset_to_xtensor<uint8_t>(signal_ds);
   }
+
+  const float frequency_resolution =
+      observation.bandwidth / observation.channels; // MHz
+  const size_t n_samples = observation.duration / observation.sampling_period;
 
   input_timer->pause();
   std::cout << input << std::endl;
@@ -199,7 +184,7 @@ int main(int argc, const char *argv[]) {
   int n_candidates = 0;
   for (size_t s = 0; s < n_samples_computed; ++s) {
     for (size_t d = 0; d < fdd_plan.dm_count(); ++d) {
-      const float value = mock_output(s, d);
+      const float value = output(s, d);
       if (value - output_mean > 6.0f * output_std) {
         printf(
             "  DM trial %u (%.3f pc/cm^3), Samp %u (%.6f s): %f (%.2f sigma)\n",
