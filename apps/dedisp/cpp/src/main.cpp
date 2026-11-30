@@ -103,7 +103,8 @@ int main(int argc, const char *argv[]) {
     file::File input_file = file::open(h5_file_path);
     node::Group root_node = input_file.root();
 
-    // Load the observation parameters and simulated signal from the dynspec dataset
+    // Load the observation parameters and simulated signal from the dynspec
+    // dataset
     node::Dataset signal_ds = root_node.get_dataset("dynspec");
     observation = dedisp::ObservationInfo(signal_ds);
     input = load_dataset_to_xtensor<uint8_t>(signal_ds);
