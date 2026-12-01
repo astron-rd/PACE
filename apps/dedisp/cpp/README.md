@@ -44,18 +44,20 @@ for the measured results and design decisions behind these flags.
 
 ### NVIDIA (NVHPC)
 
-Build with the NVHPC `nvc++` compiler and set the backend and GPU target:
+Build with the NVHPC `nvc++` compiler and set the backend and GPU
+architectures:
 
 ```bash
 cmake -DCMAKE_CXX_COMPILER=nvc++ \
       -DDEDISP_GPU_BACKEND=omp   \
-      -DDEDISP_GPU_TARGET=cc89,cc120 .
+      -DDEDISP_GPU_ARCHITECTURES="70;80;86;89;120" .
 make
 ```
 
-- `-DDEDISP_GPU_TARGET` defaults to `cc89,cc120`, one multi-arch fatbin that
-    runs natively on both the AD4000 and the B4000. Narrow to `cc120` or `cc89`
-    only when the target machine is known, because a single-arch binary crashes
+- `-DDEDISP_GPU_ARCHITECTURES` defaults to `70;80;86;89;120` in
+    CMAKE_CUDA_ARCHITECTURES style, one multi-arch fatbin that runs natively on
+    the V100, A100, A4000, AD4000 and B4000. Narrow to fewer entries only when
+    the target machine is known, because a single-arch binary crashes
     on the other card.
 - `OMP_TARGET_OFFLOAD=mandatory ./fdd` makes host fallback fail loudly, to
     confirm real offload.

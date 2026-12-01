@@ -44,14 +44,18 @@ elseif(DEDISP_GPU_BACKEND STREQUAL "acc")
   add_definitions(-DDEDISP_GPU_TARGET_ACC)
 endif()
 
-# Compute capability for the -gpu= flag. Default covers both gpu02 GPU families
-# in one multi-arch fatbin: cc89 (Ada, RTX 4000) and cc120 (Blackwell, RTX PRO
-# 4000). A single-arch build (cc120 only) crashes on the Ada cards, so narrow it
-# only when the target machine is known.
-set(DEDISP_GPU_TARGET
-    "cc89,cc120"
-    CACHE STRING
-          "NVHPC -gpu= compute capability list, e.g. cc89,cc120 or cc120")
+# GPU compute capabilities for the -gpu= flag, in the style of CMake's
+# CMAKE_CUDA_ARCHITECTURES: bare numbers (70, 80, 86, ...) or the keywords
+# native, all and all-major. The default covers the GPU models in use in one
+# multi-arch fatbin: V100 (70), A100 (80), A4000 (86), AD4000 (89) and B4000
+# (120). A single-arch build crashes on the other cards, so narrow the list only
+# when the target machine is known.
+set(DEDISP_GPU_ARCHITECTURES
+    "70;80;86;89;120"
+    CACHE
+      STRING
+      "GPU compute capabilities in CMAKE_CUDA_ARCHITECTURES style, e.g. 70;80;86;89;120 or native"
+)
 
 option(DEDISP_BENCHMARK "Print dedispersion timings" ON)
 if(DEDISP_BENCHMARK)
@@ -75,12 +79,24 @@ include("${CMAKE_SOURCE_DIR}/cmake/FetchCxxopts.cmake")
 find_package(OpenMP)
 
 # Configure targets
-if(DEDISP_GPU_TARGET STREQUAL "" OR NOT DEDISP_GPU_TARGET MATCHES
-                                    "^cc[0-9]+(,cc[0-9]+)*$")
+set(DEDISP_GPU_TARGET "")
+string(REPLACE " " ";" DEDISP_GPU_ARCH_LIST "${DEDISP_GPU_ARCHITECTURES}")
+foreach(_arch IN LISTS DEDISP_GPU_ARCH_LIST)
+  if(_arch MATCHES "^[0-9]+$" OR _arch MATCHES "^(native|all|all-major)$")
+    string(APPEND DEDISP_GPU_TARGET "cc${_arch},")
+  else()
+    message(
+      FATAL_ERROR
+        "DEDISP_GPU_ARCHITECTURES entry '${_arch}' must be a numeric "
+        "compute capability (e.g. 70) or one of native, all, all-major")
+  endif()
+endforeach()
+if(DEDISP_GPU_TARGET STREQUAL "")
   message(
-    FATAL_ERROR "DEDISP_GPU_TARGET must be of the form ccNN or a comma list"
-                "(e.g. cc120, cc89, cc89,cc120)")
+    FATAL_ERROR "DEDISP_GPU_ARCHITECTURES must contain at least one entry, "
+                "e.g. 70;80;86;89;120")
 endif()
+string(REGEX REPLACE ",$" "" DEDISP_GPU_TARGET "${DEDISP_GPU_TARGET}")
 set(DEDISP_GPU_FLAGS "-gpu=${DEDISP_GPU_TARGET},mem:separate:pinnedalloc")
 if(DEDISP_GPU_BACKEND STREQUAL "acc")
   add_compile_options(-acc ${DEDISP_GPU_FLAGS})
