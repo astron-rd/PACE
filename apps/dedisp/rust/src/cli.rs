@@ -21,6 +21,10 @@ pub struct GeneralArgs {
     /// Name for the file containing the output
     #[arg(long, short, default_value = "fdd.h5")]
     pub output_file: PathBuf,
+
+    /// Output timing data as JSON
+    #[arg(long, default_missing_value="result.json", num_args=0..=1, require_equals=true, value_name = "OUTPUT_PATH")]
+    pub json: Option<PathBuf>,
 }
 
 #[derive(Subcommand)]
