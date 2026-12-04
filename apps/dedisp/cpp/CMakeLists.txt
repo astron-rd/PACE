@@ -52,10 +52,7 @@ endif()
 # when the target machine is known.
 set(DEDISP_GPU_ARCHITECTURES
     "70;80;86;89;120"
-    CACHE
-      STRING
-      "GPU compute capabilities in CMAKE_CUDA_ARCHITECTURES style, e.g. 70;80;86;89;120 or native"
-)
+    CACHE STRING "GPU compute capabilities, e.g. 70;80;86;89;120 or native")
 
 option(DEDISP_BENCHMARK "Print dedispersion timings" ON)
 if(DEDISP_BENCHMARK)
@@ -81,13 +78,13 @@ find_package(OpenMP)
 # Configure targets
 set(DEDISP_GPU_TARGET "")
 string(REPLACE " " ";" DEDISP_GPU_ARCH_LIST "${DEDISP_GPU_ARCHITECTURES}")
-foreach(_arch IN LISTS DEDISP_GPU_ARCH_LIST)
-  if(_arch MATCHES "^[0-9]+$" OR _arch MATCHES "^(native|all|all-major)$")
-    string(APPEND DEDISP_GPU_TARGET "cc${_arch},")
+foreach(arch IN LISTS DEDISP_GPU_ARCH_LIST)
+  if(arch MATCHES "^[0-9]+$" OR arch MATCHES "^(native|all|all-major)$")
+    string(APPEND DEDISP_GPU_TARGET "cc${arch},")
   else()
     message(
       FATAL_ERROR
-        "DEDISP_GPU_ARCHITECTURES entry '${_arch}' must be a numeric "
+        "DEDISP_GPU_ARCHITECTURES entry '${arch}' must be a numeric "
         "compute capability (e.g. 70) or one of native, all, all-major")
   endif()
 endforeach()
