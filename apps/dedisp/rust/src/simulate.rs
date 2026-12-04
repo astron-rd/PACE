@@ -3,7 +3,7 @@ use ndarray_rand::RandomExt;
 
 use crate::cli::{GeneralArgs, ObservationArgs, SignalArgs};
 
-use crate::util::time_function;
+use crate::timing::time_function;
 
 /// Simulate a dispersed signal and write it to disk.
 pub fn simulate(
