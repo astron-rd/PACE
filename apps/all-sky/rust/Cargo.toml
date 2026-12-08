@@ -1,0 +1,25 @@
+cargo-features = ["profile-rustflags"]
+
+[package]
+name = "all-sky"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+hdf5-metno = { version = "0.12.3", features = ["complex"] }
+ndarray = { version = "0.17.2", features = ["serde", "rayon"] }
+#num-complex = "0.4.6"
+num-traits = "0.2.19"
+anyhow = "1.0.105"
+
+[dev-dependencies]
+criterion = "0.7.0"
+
+# Compile march=native
+[profile.release]
+rustflags = ["-C", "target-cpu=native"]
+
+[[bench]]
+name = "mod"
+harness = false
