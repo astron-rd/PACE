@@ -1,11 +1,12 @@
-#![feature(test)]
+#![feature(test)] // no tests yet, will need later
 #![feature(complex_numbers)]
-#![feature(fn_traits)]
+#![feature(tuple_trait)]
+// #![feature(fn_traits)] // Passing trait instead of fn
+
 // #![feature(mpmc_channel)]
 // #![feature(core_float_math)]
 // #![feature(core_intrinsics)]
 
-use crate::all_sky::interface::AllSkyImager;
 use crate::all_sky::naive_cpu::AllSkyNaiveCpu;
 use crate::input::Input;
 use crate::render::gui::render;

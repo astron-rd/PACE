@@ -18,7 +18,7 @@ impl AllSkyImager for AllSkyNaiveCpu {
 
         for (x, band) in bands.into_iter().enumerate() {
             for (y, pixel) in band.into_iter().enumerate() {
-                *pixel = u32::MAX as Float;
+                *pixel = (u32::MAX - ((x as u32 + (x as u32 * y as u32)) * 1e3 as u32)) as Float;
             }
         }
     }

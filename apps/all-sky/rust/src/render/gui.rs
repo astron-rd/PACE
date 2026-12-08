@@ -1,11 +1,12 @@
 use crate::all_sky::interface::AllSkyImager;
 use crate::constants::Float;
 use crate::input::Input;
-use crate::types::{Baselines, Visibilities};
+use std::cmp::{max, min};
+use std::marker::Tuple;
+
 use rwh_06::{HasDisplayHandle, HasWindowHandle};
 use softbuffer::{Context, Surface};
 use std::num::NonZeroU32;
-use std::ops::Deref;
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop, OwnedDisplayHandle};
@@ -30,6 +31,15 @@ pub fn resize(
     surface
         .resize(width, height)
         .expect("Failed to resize the softbuffer surface");
+}
+
+/// Determine the scaling factor for nearest neighbor based on input and output dimensions
+/// The factor is the minimal factor across either the horizontal or vertical axis.
+/// The scaling uses integers to prevent fractional scaling
+/// Should output < (input / 2) the factor will round to 1
+pub fn nearest_neighbour_factor(input: (usize, usize), output: (usize, usize)) -> usize {
+    let factor = min(output.0 / input.0, output.1 / input.1);
+    max(1, factor)
 }
 
 struct App {
@@ -69,7 +79,6 @@ impl ApplicationHandler for App {
                     .surface
                     .as_mut()
                     .expect("resize event without a surface");
-                surface_size.height;
                 resize(surface, surface_size);
                 surface.window().request_redraw();
             }
@@ -78,6 +87,13 @@ impl ApplicationHandler for App {
                     .surface
                     .as_mut()
                     .expect("redraw event without a surface");
+
+                let height = surface.window().surface_size().height as usize;
+                let width = surface.window().surface_size().width as usize;
+                let factor = nearest_neighbour_factor(
+                    (self.input.image_size, self.input.image_size),
+                    (height, width),
+                );
 
                 // Notify that you're about to draw.
                 surface.window().pre_present_notify();
@@ -89,6 +105,7 @@ impl ApplicationHandler for App {
                 // tracing::info!(self.zoom.zoom);
 
                 // TODO(Corne): Surface buffer to pixel mapping and scaling
+                // TODO(Corne): Put frequency in HDF5 and extract to pass to method
                 self.f.all_sky(
                     &mut *self.pixels,
                     self.input.image_size,
@@ -96,9 +113,18 @@ impl ApplicationHandler for App {
                     &self.input.baselines,
                     &self.input.visibilities,
                 );
-                for (i, elem) in buffer.iter_mut().enumerate() {
-                    if (i < self.input.image_size ^ 2) {
-                        *elem = self.pixels[i] as u32;
+
+                for (i, row) in buffer.chunks_mut(width).enumerate() {
+                    for (x, elem) in row.iter_mut().enumerate() {
+                        if (i < self.input.image_size * factor
+                            && x < self.input.image_size * factor)
+                        {
+                            let f_i = min(((i + 1) / factor), 1);
+                            let f_x = min(((x + 1) / factor), 1);
+                            *elem = self.pixels[f_i + (f_i * f_x)] as u32;
+                        } else {
+                            *elem = 0;
+                        }
                     }
                 }
 
