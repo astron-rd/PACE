@@ -1,11 +1,12 @@
+use anyhow::Result;
+
 use crate::cli::Cli;
 use crate::types::{Baselines, BaselinesExtensions, Visibilities, VisibilitiesExtensions};
-use anyhow::Result;
 
 pub struct Input {
     pub visibilities: Visibilities,
     pub baselines: Baselines,
-    pub image_size: u16,
+    pub image_size: usize,
 }
 
 impl Input {

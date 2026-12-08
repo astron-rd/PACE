@@ -6,7 +6,7 @@ use clap::{Parser, Subcommand};
 #[command(version, about, long_about = Some("all-sky is the process of mapping an image plane on a celestial sphere using correlated visibilities and baselines"))]
 pub struct Cli {
     #[arg(long, short = 's', default_value = "256")]
-    pub image_size: u16,
+    pub image_size: usize,
 
     /// Input file, HDF5 should contain baselines and visibilities
     #[arg(short = 'i', long, value_name = "INPUT_PATH", required = true)]

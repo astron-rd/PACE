@@ -1,9 +1,9 @@
 use crate::constants::Float;
-use crate::types::uvw::Uvw;
 use hdf5_metno::{Error, File};
 use ndarray::Array3;
 
-/// Shape (antenna, antenna, Uvw)
+/// Shape (antenna, antenna, [u,v,w])
+/// Innermost type stored as 3 element array not CompoundType
 /// Relative distance in Uvw: [i][j][..] = -[j][i][..]
 pub type Baselines = Array3<Float>;
 

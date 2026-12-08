@@ -29,6 +29,8 @@ mod f64 {
     pub const SPEED_OF_LIGHT: f64 = 299_792_458.0;
 }
 
+/// This conversion seems robust despite size mismatch (f64 in .h5, f32 as type).
+/// The reason for this is not understood and not investigated further.
 unsafe impl H5Type for ExtendedComplex {
     fn type_descriptor() -> TypeDescriptor {
         TypeDescriptor::Compound(CompoundType {
