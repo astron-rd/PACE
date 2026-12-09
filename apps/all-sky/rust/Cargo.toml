@@ -1,0 +1,35 @@
+cargo-features = ["profile-rustflags"]
+
+[package]
+name = "all-sky"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+hdf5-metno = { version = "0.12.3", features = ["complex"] }
+ndarray = { version = "0.17.2", features = ["serde", "rayon"] }
+rwh_06 = { package = "raw-window-handle", version = "0.6", features = ["std"] }
+anyhow = "1.0.105"
+softbuffer = "0.4.8"
+dpi = "0.1.2"
+
+# https://github.com/rust-windowing/winit/issues/3174
+[dependencies.winit]
+# version = "*"
+version = "=0.31.0-beta.3"
+features = ["default"]
+
+[dev-dependencies]
+criterion = "0.7.0"
+
+[features]
+f64 = []
+
+# Compile march=native
+[profile.release]
+rustflags = ["-C", "target-cpu=native"]
+
+[[bench]]
+name = "mod"
+harness = false
