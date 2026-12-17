@@ -1,6 +1,12 @@
 # Bencher integration
 
-Bencher is the selected benchmarking framework for PACE, chosen for its unique combination of continuous performance tracking, multi-language support, and flexibility.
+Bencher was selected as the benchmarking framework for PACE, chosen for its unique combination of continuous performance tracking, multi-language support, and flexibility.
+
+> [!NOTE]
+> The Bencher trial has ended and the upload script has been removed from the
+> repository. This page is kept as a record of the trial. See
+> [Proposed architecture](3-architecture.md) for the reasons and the current
+> approach.
 
 ## Key advantages
 
@@ -40,9 +46,9 @@ We successfully implemented a Bencher integration, demonstrating:
     communication
 - Flexible metric tracking: Supports both timing and parameter data
 
-### Current approach
+### Approach
 
-We're using Bencher's "custom benchmarks" mode, which provides:
+The trial used Bencher's "custom benchmarks" mode, which provides:
 
 - Unlimited metric flexibility beyond simple runtime tracking
 - JSON-based result reporting
@@ -52,7 +58,7 @@ We're using Bencher's "custom benchmarks" mode, which provides:
 Example integration:
 
 ```
-python3 bencher_upload.py --project $BENCHER_PROJECT \
+python3 bencher/upload.py --project $BENCHER_PROJECT \
                           --benchmark idg-cpp \
                           --branch main \
                           --token $BENCHER_API_TOKEN \
@@ -72,7 +78,9 @@ Completed:
 
 ## Bencher upload script
 
-The Bencher upload script is located at `bencher/upload.py` in the repository.
+The Bencher upload script was located at `bencher/upload.py` in the repository.
+Its last version is
+[preserved at commit `8c70fc5`](https://github.com/astron-rd/PACE/blob/8c70fc59c7995b2bf42d8bedc57769e086e1e57b/bencher/upload.py).
 
 It uploads benchmarking results to Bencher (https://bencher.dev/) for
 performance tracking and analysis.
