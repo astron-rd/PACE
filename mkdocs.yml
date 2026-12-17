@@ -4,6 +4,8 @@ theme:
   logo: pace.png
   favicon: pace.png
 markdown_extensions:
+  - admonition
+  - github-callouts
   - pymdownx.arithmatex:
       generic: true
   - pymdownx.highlight
