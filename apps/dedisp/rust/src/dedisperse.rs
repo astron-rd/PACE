@@ -1,10 +1,15 @@
+use std::collections::HashMap;
+use std::fs::File;
+use std::time::Duration;
+
 use ndarray::prelude::*;
 use ndarray_ndimage::PadMode::Constant;
 use ndrustfft::R2cFftHandler;
 use num_complex::Complex;
+use serde::Serialize;
 
 use crate::cli::{DedispArgs, GeneralArgs, ObservationArgs};
-use crate::util::time_function;
+use crate::timing::time_function;
 
 /// Dedisperse a spectrum using Fourier Domain Dedispersion (FDD)
 pub fn dedisperse(
@@ -66,6 +71,12 @@ pub fn dedisperse(
         .with_data(&ndarray::arr0(plan.time_resolution))
         .create("integration_time")
         .unwrap();
+
+    if let Some(path) = &general_args.json {
+        let mut outfile = File::create(path).expect("should be able to create json file");
+        let report = Report::new(observation_args, dedisp_args, crate::timing::get_timings());
+        serde_json::to_writer(&mut outfile, &report).unwrap();
+    }
 }
 
 pub struct FDDPlan {
@@ -216,5 +227,44 @@ impl FDDPlan {
             .slice(s![.., ..n_output_samples])
             .reversed_axes()
             .to_owned()
+    }
+}
+
+#[derive(Serialize)]
+struct Report {
+    parameters: HashMap<&'static str, String>,
+    timings: HashMap<String, f32>,
+}
+
+impl Report {
+    fn new(
+        observation_args: &ObservationArgs,
+        dedisp_args: &DedispArgs,
+        timings: Vec<(String, Duration)>,
+    ) -> Self {
+        let mut parameters = HashMap::new();
+
+        parameters.insert("duration", observation_args.duration.to_string());
+        parameters.insert(
+            "sampling_period",
+            observation_args.sampling_period.to_string(),
+        );
+        parameters.insert("max_frequency", observation_args.max_frequency.to_string());
+        parameters.insert("bandwidth", observation_args.bandwidth.to_string());
+        parameters.insert("channel_count", observation_args.channel_count.to_string());
+        parameters.insert("dm_start", dedisp_args.dm_start.to_string());
+        parameters.insert("dm_end", dedisp_args.dm_end.to_string());
+        parameters.insert("pulse_width", dedisp_args.pulse_width.to_string());
+        parameters.insert("tolerance", dedisp_args.tolerance.to_string());
+
+        let timings: HashMap<String, f32> = timings
+            .into_iter()
+            .map(|(name, duration)| (name, duration.as_secs_f32()))
+            .collect();
+
+        Self {
+            parameters,
+            timings,
+        }
     }
 }
