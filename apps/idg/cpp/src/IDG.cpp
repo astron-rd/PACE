@@ -24,8 +24,7 @@ void Gridder::grid_onto_subgrids(
   assert(subgrid_size_ == subgrids.shape()[2]);
   const size_t nr_subgrids = metadata.size();
 
-#pragma omp parallel for schedule(dynamic)
-  for (size_t s = 0; s < nr_subgrids; ++s) {
+  auto grid_one_subgrid = [&](size_t s) {
     auto subgrid =
         xt::eval(xt::view(subgrids, s, xt::all(), xt::all(), xt::all()));
 
@@ -34,7 +33,22 @@ void Gridder::grid_onto_subgrids(
                             nr_correlations_in_, subgrid_size_, subgrid);
 
     xt::view(subgrids, s, xt::all(), xt::all(), xt::all()) = subgrid;
+  };
+
+  // The outer subgrid loop stays serial when the OpenMP GPU backend is active:
+  // a host parallel-for here would nest a target region (each subgrid's
+  // offloaded pixel loop) inside another, which is not a valid offload shape.
+  // All other configurations keep the original dynamic CPU schedule.
+#ifdef IDG_GPU_TARGET_OMP
+  for (size_t s = 0; s < nr_subgrids; ++s) {
+    grid_one_subgrid(s);
   }
+#else
+#pragma omp parallel for schedule(dynamic)
+  for (size_t s = 0; s < nr_subgrids; ++s) {
+    grid_one_subgrid(s);
+  }
+#endif
 }
 
 void Gridder::ifft_subgrids(xt::xarray<std::complex<float>> &subgrids) const {
