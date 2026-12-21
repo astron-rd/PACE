@@ -72,7 +72,7 @@ pub fn dedisperse(
         .create("integration_time")
         .unwrap();
 
-    if let Some(path) = &general_args.json {
+    if let Some(path) = &dedisp_args.json {
         let mut outfile = File::create(path).expect("should be able to create json file");
         let report = Report::new(observation_args, dedisp_args, crate::timing::get_timings());
         serde_json::to_writer(&mut outfile, &report).unwrap();
