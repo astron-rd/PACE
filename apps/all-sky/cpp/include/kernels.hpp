@@ -12,9 +12,17 @@ namespace allsky {
 std::size_t prepare_pixels(std::size_t npix_l, std::size_t npix_m,
                            std::vector<double> &lt, std::vector<double> &mt);
 
-// Image-formation kernel: sums each sky pixel's visibility contribution over
-// every antenna pair and stores the mean. Parallelised with OpenMP threads over
-// pixels when ALL_SKY_USE_OPENMP is set.
+// Host-only image-formation kernel: the reference implementation. Parallelised
+// with OpenMP threads over pixels when ALL_SKY_USE_OPENMP is set.
+void sky_image_formation_cpu(std::size_t nant, std::size_t n_pixels,
+                             double freq, const float *vis_abs,
+                             const float *vis_angle, const float *u,
+                             const float *v, const float *w, const double *lt,
+                             const double *mt, const double *nt, float *image);
+
+// Image-formation kernel with the same body, sent to the device under the
+// selected GPU backend (OpenMP target teams or OpenACC) and running on the
+// host otherwise.
 void sky_image_formation(std::size_t nant, std::size_t n_pixels, double freq,
                          const float *vis_abs, const float *vis_angle,
                          const float *u, const float *v, const float *w,

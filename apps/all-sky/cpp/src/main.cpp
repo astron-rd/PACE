@@ -14,6 +14,7 @@
 #include "kernels.hpp"
 
 using allsky::sky_image_formation;
+using allsky::sky_image_formation_cpu;
 
 namespace {
 
@@ -100,11 +101,13 @@ int main(int argc, char **argv) {
       std::cout
           << "Usage: allsky [--input allsky_input.bin] [--ref image.bin]\n"
              "       [--npix-l N] [--npix-m N] [--freq F] [--json file.json]\n"
-          << "Runs the image-formation kernel on the CPU and, when a stored\n"
-             "reference is given, reports the relative masked difference. If\n"
-             "--dump-cpu is passed, writes the image grid to allsky_cpu.bin.\n"
-             "--json writes a measurements.json (parameters and timings) for\n"
-             "the benchmark record tool.\n";
+          << "Runs the image-formation kernel on the CPU (reference) and on "
+             "the device (under a GPU backend build) and reports the maximum "
+             "absolute difference. When a stored reference is given, also "
+             "reports the relative masked difference. If --dump-cpu is "
+             "passed, writes the image grid to allsky_cpu.bin. --json writes a "
+             "measurements.json (parameters and timings) for the benchmark "
+             "record tool.\n";
       return 0;
     }
   }
@@ -156,11 +159,14 @@ int main(int argc, char **argv) {
   const double setup_s =
       std::chrono::duration<double>(Clock::now() - t_setup_start).count();
 
-  std::vector<float> cpu(n_pixels);
+  std::vector<float> cpu(n_pixels), device(n_pixels);
+  sky_image_formation_cpu(nant, n_pixels, freq, vis_abs.data(),
+                          vis_angle.data(), u.data(), v.data(), w.data(),
+                          lt.data(), mt.data(), nt.data(), cpu.data());
   const auto t_exec_start = Clock::now();
   sky_image_formation(nant, n_pixels, freq, vis_abs.data(), vis_angle.data(),
                       u.data(), v.data(), w.data(), lt.data(), mt.data(),
-                      nt.data(), cpu.data());
+                      nt.data(), device.data());
   const double execution_s =
       std::chrono::duration<double>(Clock::now() - t_exec_start).count();
 
@@ -175,6 +181,43 @@ int main(int argc, char **argv) {
     std::fclose(out);
     std::cout << "wrote allsky_cpu.bin\n";
   }
+
+  float max_diff = 0.0f;
+  std::size_t fails = 0;
+  const float tol = 64.0f * std::numeric_limits<float>::epsilon();
+  for (std::size_t i = 0; i < n_pixels; ++i) {
+    const float diff = std::abs(cpu[i] - device[i]);
+    max_diff = std::max(max_diff, diff);
+    if (diff > tol * std::max(std::abs(cpu[i]), std::abs(device[i]))) {
+      ++fails;
+    }
+  }
+
+  std::cout.precision(8);
+  std::cout << "nant=" << nant << " n_pixels=" << n_pixels << " freq=" << freq
+            << "\n";
+#ifdef ALL_SKY_GPU_TARGET_OMP
+  std::cout << "GPU backend: OpenMP target\n";
+#elif defined(ALL_SKY_GPU_TARGET_ACC)
+  std::cout << "GPU backend: OpenACC\n";
+#else
+  std::cout << "GPU backend: off\n";
+#endif
+  std::cout << "max |cpu - device| = " << max_diff << " over " << n_pixels
+            << " pixels\n";
+#if defined(ALL_SKY_GPU_TARGET_OMP) || defined(ALL_SKY_GPU_TARGET_ACC)
+  if (fails == 0) {
+    std::cout << "PASS: offloaded output matches the CPU reference to float "
+                 "precision\n";
+  } else {
+    std::cout << "FAIL: " << fails << "/" << n_pixels
+              << " pixels exceed float-precision tolerance\n";
+    return 1;
+  }
+#else
+  std::cout << "CPU-only build; device run is the host loop (" << fails
+            << " pixels differ)\n";
+#endif
 
   // Optional cross-check of the CPU image against a stored reference image.
   // Place each CPU raveled value at its (row, col) on the <1.0 unit-circle
@@ -220,9 +263,6 @@ int main(int argc, char **argv) {
         }
       }
     }
-    std::cout.precision(8);
-    std::cout << "nant=" << nant << " n_pixels=" << n_pixels << " freq=" << freq
-              << "\n";
     std::cout << "max |cpu - stored reference| (masked) = " << ref_max_abs
               << " (rel " << ref_max_rel << ", rtol 1e-4)\n";
     if (ref_fail == 0) {
