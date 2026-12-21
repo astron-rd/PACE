@@ -189,6 +189,7 @@ impl FDDPlan {
         let mut fd_scratch = Array2::zeros((self.channel_count, n_fft_frequency_bins));
         time_function!(
             "fft real->complex",
+            "fft_real_to_complex",
             ndrustfft::ndfft_r2c_par(
                 &transposed_spectrum,
                 &mut fd_scratch,
@@ -215,6 +216,7 @@ impl FDDPlan {
         let mut dm_output = Array2::zeros((self.dm_count, n_samples_padded));
         time_function!(
             "fft complex->real",
+            "fft_complex_to_real",
             ndrustfft::ndifft_r2c_par(
                 &dm_scratch,
                 &mut dm_output,
