@@ -1,10 +1,15 @@
+use std::collections::HashMap;
+use std::fs::File;
+use std::time::Duration;
+
 use ndarray::prelude::*;
 use ndarray_ndimage::PadMode::Constant;
 use ndrustfft::R2cFftHandler;
 use num_complex::Complex;
+use serde::Serialize;
 
 use crate::cli::{DedispArgs, GeneralArgs, ObservationArgs};
-use crate::util::time_function;
+use crate::timing::time_function;
 
 /// Dedisperse a spectrum using Fourier Domain Dedispersion (FDD)
 pub fn dedisperse(
@@ -66,6 +71,12 @@ pub fn dedisperse(
         .with_data(&ndarray::arr0(plan.time_resolution))
         .create("integration_time")
         .unwrap();
+
+    if let Some(path) = &dedisp_args.json {
+        let mut outfile = File::create(path).expect("should be able to create json file");
+        let report = Report::new(observation_args, dedisp_args, crate::timing::get_timings());
+        serde_json::to_writer(&mut outfile, &report).unwrap();
+    }
 }
 
 pub struct FDDPlan {
@@ -178,6 +189,7 @@ impl FDDPlan {
         let mut fd_scratch = Array2::zeros((self.channel_count, n_fft_frequency_bins));
         time_function!(
             "fft real->complex",
+            "fft_real_to_complex",
             ndrustfft::ndfft_r2c_par(
                 &transposed_spectrum,
                 &mut fd_scratch,
@@ -204,6 +216,7 @@ impl FDDPlan {
         let mut dm_output = Array2::zeros((self.dm_count, n_samples_padded));
         time_function!(
             "fft complex->real",
+            "fft_complex_to_real",
             ndrustfft::ndifft_r2c_par(
                 &dm_scratch,
                 &mut dm_output,
@@ -216,5 +229,40 @@ impl FDDPlan {
             .slice(s![.., ..n_output_samples])
             .reversed_axes()
             .to_owned()
+    }
+}
+
+#[derive(Serialize)]
+struct Report<'a> {
+    parameters: Parameters<'a>,
+    timings: HashMap<String, f32>,
+}
+
+#[derive(Serialize)]
+struct Parameters<'a> {
+    #[serde(flatten)]
+    observation: &'a ObservationArgs,
+    #[serde(flatten)]
+    dedisp: &'a DedispArgs,
+}
+
+impl<'a> Report<'a> {
+    fn new(
+        observation_args: &'a ObservationArgs,
+        dedisp_args: &'a DedispArgs,
+        timings: Vec<(String, Duration)>,
+    ) -> Self {
+        let timings: HashMap<String, f32> = timings
+            .into_iter()
+            .map(|(name, duration)| (name, duration.as_secs_f32()))
+            .collect();
+
+        Self {
+            parameters: Parameters {
+                observation: observation_args,
+                dedisp: dedisp_args,
+            },
+            timings,
+        }
     }
 }

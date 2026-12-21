@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
+use serde::Serialize;
 
 #[derive(Parser)]
 #[command(version, about, long_about = Some("Fourier Domain Dedispersion"))]
@@ -21,6 +22,7 @@ pub struct GeneralArgs {
     /// Name for the file containing the output
     #[arg(long, short, default_value = "fdd.h5")]
     pub output_file: PathBuf,
+
 }
 
 #[derive(Subcommand)]
@@ -43,7 +45,7 @@ pub enum Commands {
     },
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct ObservationArgs {
     /// Duration of the observation in seconds
     #[arg(long, default_value = "30.0")]
@@ -85,7 +87,7 @@ pub struct SignalArgs {
     pub amplitude: f32,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct DedispArgs {
     /// Start of dispersion measure search space in pc cm^-3
     #[arg(long, default_value = "2.0")]
@@ -101,4 +103,9 @@ pub struct DedispArgs {
     /// Smearing tolerance
     #[arg(long, default_value = "1.25")]
     pub tolerance: f32,
+
+    /// Output timing data as JSON
+    #[arg(long, default_missing_value="result.json", num_args=0..=1, require_equals=true, value_name = "OUTPUT_PATH")]
+    #[serde(skip)]
+    pub json: Option<PathBuf>,
 }

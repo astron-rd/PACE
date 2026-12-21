@@ -1,7 +1,7 @@
 use clap::Parser;
 
 mod cli;
-mod util;
+mod timing;
 
 mod dedisperse;
 mod simulate;

@@ -74,6 +74,18 @@ repos:
             language: system
             files: ^apps/dedisp/python/
             pass_filenames: false
+          - id: benchmark-dedisp-rust
+            name: benchmark-dedisp-rust
+            stages: [manual]
+            entry: >-
+                bash -c 'module load spack hdf5 &&
+                cargo run --release --manifest-path apps/dedisp/rust/Cargo.toml -- simulate &&
+                cargo run --release --manifest-path apps/dedisp/rust/Cargo.toml -- dedisperse --json=measurements.json &&
+                uv run --locked --project bench record measurements.json
+                --application dedisp --language rust --commit "$GITHUB_SHA"'
+            language: system
+            pass_filenames: false
+            always_run: true
           - id: benchmark-idg-python
             name: benchmark-idg-python
             stages: [manual]
