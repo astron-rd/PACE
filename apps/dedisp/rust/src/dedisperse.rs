@@ -231,39 +231,35 @@ impl FDDPlan {
 }
 
 #[derive(Serialize)]
-struct Report {
-    parameters: HashMap<&'static str, String>,
+struct Report<'a> {
+    parameters: Parameters<'a>,
     timings: HashMap<String, f32>,
 }
 
-impl Report {
+#[derive(Serialize)]
+struct Parameters<'a> {
+    #[serde(flatten)]
+    observation: &'a ObservationArgs,
+    #[serde(flatten)]
+    dedisp: &'a DedispArgs,
+}
+
+impl<'a> Report<'a> {
     fn new(
-        observation_args: &ObservationArgs,
-        dedisp_args: &DedispArgs,
+        observation_args: &'a ObservationArgs,
+        dedisp_args: &'a DedispArgs,
         timings: Vec<(String, Duration)>,
     ) -> Self {
-        let mut parameters = HashMap::new();
-
-        parameters.insert("duration", observation_args.duration.to_string());
-        parameters.insert(
-            "sampling_period",
-            observation_args.sampling_period.to_string(),
-        );
-        parameters.insert("max_frequency", observation_args.max_frequency.to_string());
-        parameters.insert("bandwidth", observation_args.bandwidth.to_string());
-        parameters.insert("channel_count", observation_args.channel_count.to_string());
-        parameters.insert("dm_start", dedisp_args.dm_start.to_string());
-        parameters.insert("dm_end", dedisp_args.dm_end.to_string());
-        parameters.insert("pulse_width", dedisp_args.pulse_width.to_string());
-        parameters.insert("tolerance", dedisp_args.tolerance.to_string());
-
         let timings: HashMap<String, f32> = timings
             .into_iter()
             .map(|(name, duration)| (name, duration.as_secs_f32()))
             .collect();
 
         Self {
-            parameters,
+            parameters: Parameters {
+                observation: observation_args,
+                dedisp: dedisp_args,
+            },
             timings,
         }
     }

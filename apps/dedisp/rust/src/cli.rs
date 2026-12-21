@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
+use serde::Serialize;
 
 #[derive(Parser)]
 #[command(version, about, long_about = Some("Fourier Domain Dedispersion"))]
@@ -44,7 +45,7 @@ pub enum Commands {
     },
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct ObservationArgs {
     /// Duration of the observation in seconds
     #[arg(long, default_value = "30.0")]
@@ -86,7 +87,7 @@ pub struct SignalArgs {
     pub amplitude: f32,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct DedispArgs {
     /// Start of dispersion measure search space in pc cm^-3
     #[arg(long, default_value = "2.0")]
