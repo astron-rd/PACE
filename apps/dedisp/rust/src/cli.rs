@@ -106,5 +106,6 @@ pub struct DedispArgs {
 
     /// Output timing data as JSON
     #[arg(long, default_missing_value="result.json", num_args=0..=1, require_equals=true, value_name = "OUTPUT_PATH")]
+    #[serde(skip)]
     pub json: Option<PathBuf>,
 }
