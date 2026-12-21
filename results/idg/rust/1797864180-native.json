@@ -1,0 +1,38 @@
+{
+  "version": "1.0.0",
+  "timestamp": "2026-12-21T14:43:00.103810Z",
+  "application": "idg",
+  "language": "rust",
+  "commit": "68a6d7da",
+  "hardware": {
+    "cpu": {
+      "model": "AMD EPYC 9555P 64-Core Processor",
+      "threads": 16
+    },
+    "memory": {
+      "gib": 576,
+      "mts": 4800
+    }
+  },
+  "parameters": {
+    "nr_correlations_in": 2,
+    "nr_correlations_out": 1,
+    "nr_channels": 16,
+    "nr_timesteps": 14400,
+    "nr_baselines": 190,
+    "subgrid_size": 32,
+    "grid_size": 1024
+  },
+  "timings": {
+    "load_uvw_coordinates": 0.013175169,
+    "load_frequencies": 0.00007386,
+    "derive_wavenumbers": 6.4e-7,
+    "load_visibilities": 0.224694652,
+    "load_metadata": 0.000165861,
+    "initialize_taper": 5.35e-6,
+    "grid_visibilities": 51.431976814,
+    "ifft_subgrids": 0.037055051,
+    "add_subgrids_to_grid": 0.024219631,
+    "transform_grid": 0.035188351
+  }
+}
