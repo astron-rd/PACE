@@ -366,8 +366,18 @@ correctly. With -Mnovect the nvc++ offload agrees with the g++ CPU reference to
 float precision (corr 1.0, max|rel diff| ~ 4e-7).
 
 The -Mnovect flag is now wired into the IDG_GPU_BACKEND omp/acc branch in
-apps/idg/cpp/CMakeLists.txt. Keep it conditional on NVHPC in any general build so
-the same flag does not degrade another compiler.
+apps/idg/cpp/CMakeLists.txt. Keep it conditional on NVHPC in any general build
+so the same flag does not degrade another compiler.
+
+The large visibility array must also stay device-resident across the whole
+subgrid pass for both backends. OMP does this with an enclosing `target data
+map(to)` region plus `is_device_ptr` in the kernel; OpenACC needs the same
+treatment: an enclosing `acc data copyin(vis[0:N])` around the outer subgrid
+loop with the kernel referencing the array via `present` instead of per-launch
+`copyin`. Without it the ACC kernel re-copies the full 700 MB visibility array
+on every subgrid launch and gridding runs ~8x slower than CPU (~209 s vs ~94 s);
+with residency both backends grid in ~26 s on B4000 and produce bit-identical
+grids equal to the g++ CPU reference to float precision.
 
 ### Trouble-shooting recap
 
