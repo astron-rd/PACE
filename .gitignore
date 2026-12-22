@@ -233,3 +233,4 @@ __marimo__/
 
 # Build trees (incl. per-backend variants)
 build-*/
+/bench-lofty/
