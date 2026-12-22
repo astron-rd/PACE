@@ -386,9 +386,8 @@ void visibilities_to_subgrid_gpu(int subgrid_size, int nr_correlations_in,
 
 #ifdef IDG_GPU_TARGET_OMP
 #pragma omp target teams distribute parallel for collapse(2)                  \
+    is_device_ptr(visibilities)                                               \
     map(to : wavenumbers[0 : n_channels_total],                              \
-            visibilities[0 : n_baselines_total * n_timesteps_total *         \
-                                 n_channels_total * nr_correlations_in],      \
             taper[0 : subgrid_size * subgrid_size],                           \
             uvw[0 : n_baselines_total * n_timesteps_total])                   \
     map(from : subgrid[0 : nr_correlations_out * subgrid_size * subgrid_size])
