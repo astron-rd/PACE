@@ -71,12 +71,20 @@ if(IDG_GPU_TARGET STREQUAL "")
 endif()
 string(REGEX REPLACE ",$" "" IDG_GPU_TARGET "${IDG_GPU_TARGET}")
 set(IDG_GPU_FLAGS "-gpu=${IDG_GPU_TARGET},mem:separate")
+# -Mnovect: NVHPC nvc++ auto-vectorization at -O2/-O3 mis-compiles the float
+# visibilities accumulation loop in kernels.cpp (the cosf/sinf phase + complex
+# += reduction): the offload result then disagrees with the g++ CPU reference by
+# ~40x (peak 3.5 vs 141.45) instead of matching to float precision. g++ -O3
+# vectorizes the same loop correctly. Disabling nvc++ SIMD here restores exact
+# agreement (corr 1.0, max|rel diff| ~4e-7). Applied to both backends since the
+# loop is shared source.
+set(IDG_NVC_NOVECT "-Mnovect")
 if(IDG_GPU_BACKEND STREQUAL "acc")
-  add_compile_options(-acc ${IDG_GPU_FLAGS})
-  add_link_options(-acc ${IDG_GPU_FLAGS})
+  add_compile_options(-acc ${IDG_GPU_FLAGS} ${IDG_NVC_NOVECT})
+  add_link_options(-acc ${IDG_GPU_FLAGS} ${IDG_NVC_NOVECT})
 elseif(IDG_GPU_BACKEND STREQUAL "omp")
-  add_compile_options(-mp=gpu ${IDG_GPU_FLAGS})
-  add_link_options(-mp=gpu ${IDG_GPU_FLAGS})
+  add_compile_options(-mp=gpu ${IDG_GPU_FLAGS} ${IDG_NVC_NOVECT})
+  add_link_options(-mp=gpu ${IDG_GPU_FLAGS} ${IDG_NVC_NOVECT})
 endif()
 
 add_subdirectory(src)

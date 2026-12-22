@@ -341,6 +341,42 @@ multi-arch so one binary runs on whichever card the scheduling alias lands on,
 and warm up before timing. Any concrete numbers belong with the benchmark
 specification work; the qualitative effects are what transfer to other apps.
 
+## NVHPC auto-vectorization mis-compiles the complex accumulation loop
+
+The PACE reference for this port is a g++ build of the same C++ source, run in
+parallel (OMP_NUM_THREADS=32) rather than serially; it is a valid CPU reference
+and equals the numpy grid exactly. The nvc++ offload differed from it by roughly
+40x in the middle of the point-spread peak (grid max 3.52 vs 141.45) while still
+looking like the same image (corr 0.98). Bisecting compile flags in a nvc++
+host-only build isolated the cause to NVHPC's auto-vectorization, not the offload
+runtime at all:
+
+  * g++ -O3 -fopenmp CPU == numpy == correct.
+  * nvc++ -O1 CPU == g++ CPU == correct.
+  * nvc++ -O2/-O3 CPU == offload == 40x wrong.
+  * nvc++ -O2 -Mnovect == g++ CPU == correct.
+
+At its default -O2/-O3 NVHPC vectorizes the pixels[pol_out] +=
+visibilities[vindex] * phasor accumulation loop in kernels.cpp (the cosf/sinf
+phase plus complex reduce) and the generated code no longer sums the same terms.
+The result keeps the phase near the peak but attenuates it wildly and decorrelates
+the sidelobes; a semantically unrelated scalar factor, taper difference, or channel
+subset reproduces none of that signature. g++ vectorizes the identical loop
+correctly. With -Mnovect the nvc++ offload agrees with the g++ CPU reference to
+float precision (corr 1.0, max|rel diff| ~ 4e-7).
+
+The -Mnovect flag is now wired into the IDG_GPU_BACKEND omp/acc branch in
+apps/idg/cpp/CMakeLists.txt. Keep it conditional on NVHPC in any general build so
+the same flag does not degrade another compiler.
+
+### Trouble-shooting recap
+
+Two compiler-level traps cost time here: NVHPC rejects the spack libstdc++ C++20
+headers unless given --gcc-toolchain=/usr/bin/g++, and its -gpu=... pinned-alloc
+sub-flag corrupts the FFTW stage of the in-process CPU reference (the output grid
+goes NaN), which is why the offload build omits pinnedalloc and why the CPU
+reference is kept as a separate binary.
+
 ## Recommendation
 
 - Use **NVHPC (`nvc++`)** as the default GPU offload compiler. It is the only
