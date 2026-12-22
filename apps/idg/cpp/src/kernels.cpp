@@ -393,9 +393,9 @@ void visibilities_to_subgrid_gpu(int subgrid_size, int nr_correlations_in,
     map(from : subgrid[0 : nr_correlations_out * subgrid_size * subgrid_size])
 #elif defined(IDG_GPU_TARGET_ACC)
 #pragma acc parallel loop collapse(2)                                         \
+    present(visibilities[0 : n_baselines_total * n_timesteps_total *        \
+                         n_channels_total * nr_correlations_in])             \
     copyin(wavenumbers[0 : n_channels_total],                                \
-           visibilities[0 : n_baselines_total * n_timesteps_total *         \
-                                n_channels_total * nr_correlations_in],       \
            taper[0 : subgrid_size * subgrid_size],                           \
            uvw[0 : n_baselines_total * n_timesteps_total])                    \
         copyout(subgrid[0 : nr_correlations_out * subgrid_size * subgrid_size])
