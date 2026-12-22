@@ -179,6 +179,13 @@ simplifications are made with respect to full IDG:
 - **Stokes I only**: only a single total-intensity image is produced, instead of
     the four polarization images (XX, XY, YX, YY) of full IDG.
 
+## GPU offloading
+
+The gridding stage is offloaded to OpenMP and OpenACC in the C++ reference
+(`gpu-offload-idg` branch). It is the only stage worth offloading: it is
+almost all of the app runtime. The offload findings and pitfalls live in the
+[GPU offloading for C++](../general/technologies/gpu-offloading.md) page.
+
 ## References
 
 - van der Tol, S., Veenboer, B., Offringa, A.R. (2018). *Image Domain Gridding:

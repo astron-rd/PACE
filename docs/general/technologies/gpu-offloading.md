@@ -265,6 +265,82 @@ Concrete numbers for all of the above belong with the benchmark
 specification work. The qualitative effects are what transfer to other
 apps.
 
+
+## Lessons from the image-domain gridding port
+
+The PACE IDG gridding kernel was offloaded to both frameworks on the
+`gpu-offload-idg` branch (`apps/idg/cpp/src/IDG.cpp` and
+`apps/idg/cpp/src/kernels.cpp`).
+
+### Only the dominant stage needs offloading
+
+Time the whole pipeline before deciding what to offload. In the IDG app the
+gridder launch loop dominates so completely that every other stage combined
+(fast subgrid FFT, the drip into the grid, and the final full-grid transform)
+is negligible. Offloading those smaller stages buys nothing measurable; the
+gridder is the only offload target.
+
+### Offloading one kernel per subgrid is a trap: keep the big array resident
+
+The natural port launches one `target` region per subgrid (roughly ten
+thousand small 32x32 launches). If each launch declares the full input
+visibility array in its `map(to:)` clause, the runtime re-copies the whole
+array on every launch and the offload runs several times slower than the CPU
+reference. Keep the big array resident for the whole pass:
+
+```cpp
+const std::complex<float> *vis = visibilities.data();
+#pragma omp target data map(to : vis[0 : N])
+  for (size_t s = 0; s < nr_subgrids; ++s) grid_one_subgrid(s);
+```
+
+and mark that already-present array with `is_device_ptr` in the per-subgrid
+kernel instead of re-mapping it:
+
+```cpp
+#pragma omp target teams distribute parallel for collapse(2)  \
+    is_device_ptr(vis)                                        \
+    map(to : wavenumbers[0:nc], taper[0:ss*ss], uvw[0:n_uvw]) \
+    map(from : subgrid[0:...])
+```
+
+With the array resident the data motion scales once per pass instead of once
+per subgrid, cutting the gridding stage sharply.
+
+### Map xt::xarray through its data pointer
+
+An `xt::xarray` is not a plain C array. Writing the map clause against the
+xarray itself (as `vis[0 : n]`) makes NVHPC size the mapped region wrongly,
+to an extent that can exceed device memory. Hand NVHPC the contiguous storage
+pointer instead and size the section from the product of the shape dimensions:
+
+```cpp
+const std::complex<float> *vis = visibilities.data();
+#pragma omp target data map(to : vis[0 : n_bl * n_ts * n_ch * n_pol])
+```
+
+### Do not map every input in one data region
+
+Mapping several distinct read-only inputs in a single outer `target data`
+region trips NVHPC's present-table checks: arrays that happen to sit adjacent
+in host memory are reported as "partially present on the device". Keep only
+the large array that is reused across launches resident; let the small
+read-only inputs (wavenumbers, taper, uvw) stay per-call-mapped. That avoids
+the collision and still captures the win.
+
+### Verify the offload actually ran before trusting a timing
+
+The same build without the offload flag compiles the kernel to a silent CPU
+loop. Check the produced binary for the architecture it was built for
+(`sm_120`, `sm_89`, or `amdgcn--gfx1201`), or run with
+`OMP_TARGET_OFFLOAD=mandatory` so host fallback fails loudly. The resident
+offload is deterministic run to run; the app reports its own stage breakdown.
+
+Other guidance above applies: read the actual GPU model per job, build
+multi-arch so one binary runs on whichever card the scheduling alias lands on,
+and warm up before timing. Any concrete numbers belong with the benchmark
+specification work; the qualitative effects are what transfer to other apps.
+
 ## Recommendation
 
 - Use **NVHPC (`nvc++`)** as the default GPU offload compiler. It is the only
