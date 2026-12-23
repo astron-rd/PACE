@@ -24,8 +24,7 @@ void Gridder::grid_onto_subgrids(
   assert(subgrid_size_ == subgrids.shape()[2]);
   const size_t nr_subgrids = metadata.size();
 
-#pragma omp parallel for schedule(dynamic)
-  for (size_t s = 0; s < nr_subgrids; ++s) {
+  auto grid_one_subgrid = [&](size_t s) {
     auto subgrid =
         xt::eval(xt::view(subgrids, s, xt::all(), xt::all(), xt::all()));
 
@@ -34,7 +33,45 @@ void Gridder::grid_onto_subgrids(
                             nr_correlations_in_, subgrid_size_, subgrid);
 
     xt::view(subgrids, s, xt::all(), xt::all(), xt::all()) = subgrid;
+  };
+
+  // The outer subgrid loop stays serial when the OpenMP GPU backend is active:
+  // a host parallel-for here would nest a target region (each subgrid's
+  // offloaded pixel loop) inside another, which is not a valid offload shape.
+  // All other configurations keep the original dynamic CPU schedule.
+#if defined(IDG_GPU_TARGET_OMP) || defined(IDG_GPU_TARGET_ACC)
+  // Keep the large visibility array resident on the device for the whole pass
+  // by opening a data region that maps it once, with the per-subgrid kernel
+  // reusing that mapping (OMP: target data map(to); ACC: acc data copyin with
+  // the kernel's present clause). The small read-only inputs (wavenumbers,
+  // taper, uvw) stay per-call-mapped, which avoids NVHPC's present-table
+  // overlap checks across adjacent arrays. Without the resident array every
+  // one of the ~nr_subgrids kernel launches re-maps the full visibility array,
+  // so the data-motion traffic scaled with nr_subgrids instead of once
+  // (dominating the old runtime).
+  {
+    const std::size_t n_bl = visibilities.shape()[0];
+    const std::size_t n_ts = visibilities.shape()[1];
+    const std::size_t n_ch = visibilities.shape()[2];
+    const std::size_t n_pol = visibilities.shape()[3];
+    const std::complex<float> *vis_device = visibilities.data();
+#if defined(IDG_GPU_TARGET_OMP)
+#pragma omp target data map(to : vis_device[0 : n_bl * n_ts * n_ch * n_pol])
+#elif defined(IDG_GPU_TARGET_ACC)
+#pragma acc data copyin(vis_device[0 : n_bl * n_ts * n_ch * n_pol])
+#endif
+    {
+      for (size_t s = 0; s < nr_subgrids; ++s) {
+        grid_one_subgrid(s);
+      }
+    }
   }
+#else
+#pragma omp parallel for schedule(dynamic)
+  for (size_t s = 0; s < nr_subgrids; ++s) {
+    grid_one_subgrid(s);
+  }
+#endif
 }
 
 void Gridder::ifft_subgrids(xt::xarray<std::complex<float>> &subgrids) const {

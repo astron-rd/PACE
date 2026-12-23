@@ -265,6 +265,126 @@ Concrete numbers for all of the above belong with the benchmark
 specification work. The qualitative effects are what transfer to other
 apps.
 
+## Lessons from the image-domain gridding port
+
+The PACE IDG gridding kernel was offloaded to both frameworks on the
+`gpu-offload-idg` branch (`apps/idg/cpp/src/IDG.cpp` and
+`apps/idg/cpp/src/kernels.cpp`).
+
+### Only the dominant stage needs offloading
+
+Time the whole pipeline before deciding what to offload. In the IDG app the
+gridder launch loop dominates so completely that every other stage combined
+(fast subgrid FFT, the drip into the grid, and the final full-grid transform)
+is negligible. Offloading those smaller stages buys nothing measurable; the
+gridder is the only offload target.
+
+### Offloading one kernel per subgrid is a trap: keep the big array resident
+
+The natural port launches one `target` region per subgrid (roughly ten
+thousand small 32x32 launches). If each launch declares the full input
+visibility array in its `map(to:)` clause, the runtime re-copies the whole
+array on every launch and the offload runs several times slower than the CPU
+reference. Keep the big array resident for the whole pass:
+
+```cpp
+const std::complex<float> *vis = visibilities.data();
+#pragma omp target data map(to : vis[0 : N])
+  for (size_t s = 0; s < nr_subgrids; ++s) grid_one_subgrid(s);
+```
+
+and mark that already-present array with `is_device_ptr` in the per-subgrid
+kernel instead of re-mapping it:
+
+```cpp
+#pragma omp target teams distribute parallel for collapse(2)  \
+    is_device_ptr(vis)                                        \
+    map(to : wavenumbers[0:nc], taper[0:ss*ss], uvw[0:n_uvw]) \
+    map(from : subgrid[0:...])
+```
+
+With the array resident the data motion scales once per pass instead of once
+per subgrid, cutting the gridding stage sharply.
+
+### Map xt::xarray through its data pointer
+
+An `xt::xarray` is not a plain C array. Writing the map clause against the
+xarray itself (as `vis[0 : n]`) makes NVHPC size the mapped region wrongly,
+to an extent that can exceed device memory. Hand NVHPC the contiguous storage
+pointer instead and size the section from the product of the shape dimensions:
+
+```cpp
+const std::complex<float> *vis = visibilities.data();
+#pragma omp target data map(to : vis[0 : n_bl * n_ts * n_ch * n_pol])
+```
+
+### Do not map every input in one data region
+
+Mapping several distinct read-only inputs in a single outer `target data`
+region trips NVHPC's present-table checks: arrays that happen to sit adjacent
+in host memory are reported as "partially present on the device". Keep only
+the large array that is reused across launches resident; let the small
+read-only inputs (wavenumbers, taper, uvw) stay per-call-mapped. That avoids
+the collision and still captures the win.
+
+### Verify the offload actually ran before trusting a timing
+
+The same build without the offload flag compiles the kernel to a silent CPU
+loop. Check the produced binary for the architecture it was built for
+(`sm_120`, `sm_89`, or `amdgcn--gfx1201`), or run with
+`OMP_TARGET_OFFLOAD=mandatory` so host fallback fails loudly. The resident
+offload is deterministic run to run; the app reports its own stage breakdown.
+
+Other guidance above applies: read the actual GPU model per job, build
+multi-arch so one binary runs on whichever card the scheduling alias lands on,
+and warm up before timing. Any concrete numbers belong with the benchmark
+specification work; the qualitative effects are what transfer to other apps.
+
+## NVHPC auto-vectorization mis-compiles the complex accumulation loop
+
+The PACE reference for this port is a g++ build of the same C++ source, run in
+parallel (OMP_NUM_THREADS=32) rather than serially; it is a valid CPU reference
+and equals the numpy grid exactly. The nvc++ offload differed from it by roughly
+40x in the middle of the point-spread peak (grid max 3.52 vs 141.45) while still
+looking like the same image (corr 0.98). Bisecting compile flags in a nvc++
+host-only build isolated the cause to NVHPC's auto-vectorization, not the offload
+runtime at all:
+
+- g++ -O3 -fopenmp CPU == numpy == correct.
+- nvc++ -O1 CPU == g++ CPU == correct.
+- nvc++ -O2/-O3 CPU == offload == 40x wrong.
+- nvc++ -O2 -Mnovect == g++ CPU == correct.
+
+At its default -O2/-O3 NVHPC vectorizes the pixels[pol_out] +=
+visibilities[vindex] * phasor accumulation loop in kernels.cpp (the cosf/sinf
+phase plus complex reduce) and the generated code no longer sums the same terms.
+The result keeps the phase near the peak but attenuates it wildly and decorrelates
+the sidelobes; a semantically unrelated scalar factor, taper difference, or channel
+subset reproduces none of that signature. g++ vectorizes the identical loop
+correctly. With -Mnovect the nvc++ offload agrees with the g++ CPU reference to
+float precision (corr 1.0, max|rel diff| ~ 4e-7).
+
+The -Mnovect flag is now wired into the IDG_GPU_BACKEND omp/acc branch in
+apps/idg/cpp/CMakeLists.txt. Keep it conditional on NVHPC in any general build
+so the same flag does not degrade another compiler.
+
+The large visibility array must also stay device-resident across the whole
+subgrid pass for both backends. OMP does this with an enclosing `target data map(to)` region plus `is_device_ptr` in the kernel; OpenACC needs the same
+treatment: an enclosing `acc data copyin(vis[0:N])` around the outer subgrid
+loop with the kernel referencing the array via `present` instead of per-launch
+`copyin`. Without it the ACC kernel re-copies the full 700 MB visibility array
+on every subgrid launch and gridding runs ~8x slower than CPU (~209 s vs ~94 s);
+with residency both backends grid in ~26 s on B4000 and produce bit-identical
+grids equal to the g++ CPU reference to float precision.
+
+### Trouble-shooting recap
+
+Two compiler-level traps cost time here: NVHPC rejects the spack libstdc++ C++20
+headers unless given --gcc-toolchain=/usr/bin/g++, and its -gpu=... pinned-alloc
+sub-flag corrupts the FFTW stage of the in-process CPU reference (the output grid
+goes NaN), which is why the offload build omits pinnedalloc and why the CPU
+reference is kept as a separate binary.
+
 ## Recommendation
 
 - Use **NVHPC (`nvc++`)** as the default GPU offload compiler. It is the only
