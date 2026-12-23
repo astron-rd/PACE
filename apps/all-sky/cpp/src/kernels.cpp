@@ -1,0 +1,69 @@
+#include <cmath>
+#include <numbers>
+#include <stdexcept>
+
+#include "kernels.hpp"
+
+namespace allsky {
+
+namespace {
+
+constexpr double kSpeedOfLight = 299792458.0;
+
+// Per-pixel mean over the nant*nant antenna pairs. The reduction is serial per
+// pixel so the loop body has no shared scratch state and the parallel for only
+// splits the pixel index space.
+#define ALL_SKY_IMAGE_LOOP_BODY                                                \
+  for (std::size_t z = 0; z < n_pixels; ++z) {                                 \
+    double acc = 0.0;                                                          \
+    for (std::size_t pair = 0; pair < nant * nant; ++pair) {                   \
+      const double prod = static_cast<double>(u[pair]) * lt[z] +               \
+                          static_cast<double>(v[pair]) * mt[z] +               \
+                          static_cast<double>(w[pair]) * (nt[z] - 1.0);        \
+      const double phase =                                                     \
+          -2.0 * std::numbers::pi_v<double> * freq * prod / kSpeedOfLight;     \
+      acc += std::cos(phase + static_cast<double>(vis_angle[pair])) *          \
+             static_cast<double>(vis_abs[pair]);                               \
+    }                                                                          \
+    image[z] = static_cast<float>(acc / (static_cast<double>(nant) * nant));   \
+  }
+
+} // namespace
+
+std::size_t prepare_pixels(std::size_t npix_l, std::size_t npix_m,
+                           std::vector<double> &lt, std::vector<double> &mt) {
+  // L runs from -1 to 1 across columns and M from 1 to -1 down rows, matching
+  // all_sky_numba.py grid_l[x][y] = linspace(-1,1,npix_l)[y] and
+  // grid_m[y][x] = linspace(1,-1,npix_m)[y]. Keep every pixel inside the unit
+  // circle, in row-major (x-fastest) order like the numba select-and-ravel.
+  lt.clear();
+  mt.clear();
+  for (std::size_t y = 0; y < npix_m; ++y) {
+    const double m = 1.0 - 2.0 * static_cast<double>(y) /
+                               (static_cast<double>(npix_m) - 1.0);
+    for (std::size_t x = 0; x < npix_l; ++x) {
+      const double l = -1.0 + 2.0 * static_cast<double>(x) /
+                                  (static_cast<double>(npix_l) - 1.0);
+      if (m * m + l * l < 1.0) {
+        lt.push_back(l);
+        mt.push_back(m);
+      }
+    }
+  }
+  return lt.size();
+}
+
+void sky_image_formation(std::size_t nant, std::size_t n_pixels, double freq,
+                         const float *vis_abs, const float *vis_angle,
+                         const float *u, const float *v, const float *w,
+                         const double *lt, const double *mt, const double *nt,
+                         float *image) {
+#ifdef ALL_SKY_USE_OPENMP
+#pragma omp parallel for
+#endif
+  ALL_SKY_IMAGE_LOOP_BODY
+}
+
+#undef ALL_SKY_IMAGE_LOOP_BODY
+
+} // namespace allsky
