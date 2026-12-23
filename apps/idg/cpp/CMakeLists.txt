@@ -32,7 +32,8 @@ find_package(OpenMP)
 # copies via mem:separate yield a correct, finite grid.
 set(IDG_GPU_BACKEND
     "off"
-    CACHE STRING "GPU offload backend for the image-formation kernel: off, omp, acc")
+    CACHE STRING
+          "GPU offload backend for the image-formation kernel: off, omp, acc")
 set_property(CACHE IDG_GPU_BACKEND PROPERTY STRINGS off omp acc)
 if(IDG_GPU_BACKEND STREQUAL "omp")
   add_definitions(-DIDG_GPU_TARGET_OMP)
@@ -42,15 +43,16 @@ endif()
 
 # GPU compute capabilities for the -gpu= flag, in the style of CMake's
 # CMAKE_CUDA_ARCHITECTURES: bare numbers (70, 80, 86, ...) or the keywords
-# native, all and all-major. The default covers the GPU models in use in a single
-# multi-arch fatbin; the AD4000 (89) and B4000 (120) cards are the offload
-# targets. A single-arch build crashes on the other cards, so narrow the list
-# only when the target machine is known.
+# native, all and all-major. The default covers the GPU models in use in a
+# single multi-arch fatbin; the AD4000 (89) and B4000 (120) cards are the
+# offload targets. A single-arch build crashes on the other cards, so narrow the
+# list only when the target machine is known.
 set(IDG_GPU_ARCHITECTURES
     "70;80;86;89;120"
     CACHE
       STRING
-      "GPU compute capabilities in CMAKE_CUDA_ARCHITECTURES style, e.g. 70;80;86;89;120 or native")
+      "GPU compute capabilities in CMAKE_CUDA_ARCHITECTURES style, e.g. 70;80;86;89;120 or native"
+)
 
 set(IDG_GPU_TARGET "")
 string(REPLACE " " ";" IDG_GPU_ARCH_LIST "${IDG_GPU_ARCHITECTURES}")
@@ -65,9 +67,8 @@ foreach(_arch IN LISTS IDG_GPU_ARCH_LIST)
   endif()
 endforeach()
 if(IDG_GPU_TARGET STREQUAL "")
-  message(
-    FATAL_ERROR "IDG_GPU_ARCHITECTURES must contain at least one entry, "
-                "e.g. 70;80;86;89;120")
+  message(FATAL_ERROR "IDG_GPU_ARCHITECTURES must contain at least one entry, "
+                      "e.g. 70;80;86;89;120")
 endif()
 string(REGEX REPLACE ",$" "" IDG_GPU_TARGET "${IDG_GPU_TARGET}")
 set(IDG_GPU_FLAGS "-gpu=${IDG_GPU_TARGET},mem:separate")

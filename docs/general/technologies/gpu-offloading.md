@@ -265,7 +265,6 @@ Concrete numbers for all of the above belong with the benchmark
 specification work. The qualitative effects are what transfer to other
 apps.
 
-
 ## Lessons from the image-domain gridding port
 
 The PACE IDG gridding kernel was offloaded to both frameworks on the
@@ -351,10 +350,10 @@ looking like the same image (corr 0.98). Bisecting compile flags in a nvc++
 host-only build isolated the cause to NVHPC's auto-vectorization, not the offload
 runtime at all:
 
-  * g++ -O3 -fopenmp CPU == numpy == correct.
-  * nvc++ -O1 CPU == g++ CPU == correct.
-  * nvc++ -O2/-O3 CPU == offload == 40x wrong.
-  * nvc++ -O2 -Mnovect == g++ CPU == correct.
+- g++ -O3 -fopenmp CPU == numpy == correct.
+- nvc++ -O1 CPU == g++ CPU == correct.
+- nvc++ -O2/-O3 CPU == offload == 40x wrong.
+- nvc++ -O2 -Mnovect == g++ CPU == correct.
 
 At its default -O2/-O3 NVHPC vectorizes the pixels[pol_out] +=
 visibilities[vindex] * phasor accumulation loop in kernels.cpp (the cosf/sinf
@@ -370,8 +369,7 @@ apps/idg/cpp/CMakeLists.txt. Keep it conditional on NVHPC in any general build
 so the same flag does not degrade another compiler.
 
 The large visibility array must also stay device-resident across the whole
-subgrid pass for both backends. OMP does this with an enclosing `target data
-map(to)` region plus `is_device_ptr` in the kernel; OpenACC needs the same
+subgrid pass for both backends. OMP does this with an enclosing `target data map(to)` region plus `is_device_ptr` in the kernel; OpenACC needs the same
 treatment: an enclosing `acc data copyin(vis[0:N])` around the outer subgrid
 loop with the kernel referencing the array via `present` instead of per-launch
 `copyin`. Without it the ACC kernel re-copies the full 700 MB visibility array
