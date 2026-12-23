@@ -38,3 +38,20 @@ binary rejects it:
 
 The check reports the relative masked difference (l2 + m2 < 0.99) against
 rtol 1e-4, the same tolerance `tests/verify.py` applies.
+
+## Emit benchmark measurements
+
+Pass `--json <file>` to write the run's measurements as JSON instead of
+comparing against a reference. The file contains only the run's `parameters`
+and `timings` (seconds per phase: `input`, `preprocessing`, `execution`). Wrap
+and validate it with the benchmark record tool, which adds the version,
+timestamp, application, language, framework, commit and hardware metadata:
+
+```sh
+./build/allsky --input allsky_input.bin --npix-l 256 --npix-m 256 \
+    --json measurements.json
+uv run --project bench record measurements.json \
+    --application all-sky --language cpp --framework openmp \
+    --commit "$(git rev-parse --short=8 HEAD)"
+```
+

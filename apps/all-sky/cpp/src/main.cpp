@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <complex>
 #include <cstddef>
@@ -15,6 +16,8 @@
 using allsky::sky_image_formation;
 
 namespace {
+
+using Clock = std::chrono::steady_clock;
 
 std::vector<char> read_binary(const std::string &path) {
   FILE *f = std::fopen(path.c_str(), "rb");
@@ -34,11 +37,48 @@ std::vector<char> read_binary(const std::string &path) {
   return buf;
 }
 
+// Write the benchmark measurements for the run: one JSON object with a
+// parameters object and a timings object (seconds per phase). Wrapping with
+// version, timestamp, application, language, framework, commit and hardware and
+// validating the shape happens in `bench record`, so this only emits the two
+// fields the record tool expects.
+void write_measurements(const std::string &path,
+                        const std::size_t nant, const std::size_t npix_l,
+                        const std::size_t npix_m, const std::size_t n_pixels,
+                        const double freq,
+                        const double input_s, const double setup_s,
+                        const double execution_s) {
+  FILE *out = std::fopen(path.c_str(), "w");
+  if (out == nullptr) {
+    std::cerr << "cannot open " << path << "\n";
+    std::exit(1);
+  }
+  std::fprintf(out,
+              "{\n"
+              "  \"parameters\": {\n"
+              "    \"nant\": %zu,\n"
+              "    \"npix_l\": %zu,\n"
+              "    \"npix_m\": %zu,\n"
+              "    \"n_pixels\": %zu,\n"
+              "    \"freq\": %.6g\n"
+              "  },\n"
+              "  \"timings\": {\n"
+              "    \"input\": %.6f,\n"
+              "    \"preprocessing\": %.6f,\n"
+              "    \"execution\": %.6f\n"
+              "  }\n"
+              "}\n",
+              nant, npix_l, npix_m, n_pixels, freq, input_s, setup_s,
+              execution_s);
+  std::fclose(out);
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
   std::string input_path = "allsky_input.bin";
   std::string ref_path;
+  std::string json_path;
   std::size_t npix_l = 256;
   std::size_t npix_m = 256;
   double freq = 58593750.0;
@@ -49,6 +89,8 @@ int main(int argc, char **argv) {
       input_path = argv[++i];
     } else if (arg == "--ref" && i + 1 < argc) {
       ref_path = argv[++i];
+    } else if (arg == "--json" && i + 1 < argc) {
+      json_path = argv[++i];
     } else if (arg == "--npix-l" && i + 1 < argc) {
       npix_l = std::stoul(argv[++i]);
     } else if (arg == "--npix-m" && i + 1 < argc) {
@@ -58,16 +100,19 @@ int main(int argc, char **argv) {
     } else if (arg == "--help") {
       std::cout
           << "Usage: allsky [--input allsky_input.bin] [--ref image.bin]\n"
-             "       [--npix-l N] [--npix-m N] [--freq F]\n"
+             "       [--npix-l N] [--npix-m N] [--freq F] [--json file.json]\n"
           << "Runs the image-formation kernel on the CPU and, when a stored\n"
              "reference is given, reports the relative masked difference. If\n"
-             "--dump-cpu is passed, writes the image grid to allsky_cpu.bin.\n";
+             "--dump-cpu is passed, writes the image grid to allsky_cpu.bin.\n"
+             "--json writes a measurements.json (parameters and timings) for\n"
+             "the benchmark record tool.\n";
       return 0;
     }
   }
 
   // Input layout: two u64 counts (n_vis as interleaved float32 re/im, n_base
   // as float64 triples), then the visibilities, then the baselines.
+  const auto t_input_start = Clock::now();
   const std::vector<char> raw = read_binary(input_path);
   if (raw.size() < 2 * sizeof(std::uint64_t)) {
     std::cerr << "input file too small\n";
@@ -99,18 +144,31 @@ int main(int argc, char **argv) {
     v[pair] = static_cast<float>(base_ptr[src * 3 + 1]);
     w[pair] = static_cast<float>(base_ptr[src * 3 + 2]);
   }
+  const double input_s =
+      std::chrono::duration<double>(Clock::now() - t_input_start).count();
 
   std::vector<double> lt, mt;
+  const auto t_setup_start = Clock::now();
   const std::size_t n_pixels = allsky::prepare_pixels(npix_l, npix_m, lt, mt);
   std::vector<double> nt(n_pixels);
   for (std::size_t i = 0; i < n_pixels; ++i) {
     nt[i] = std::sqrt(1.0 - lt[i] * lt[i] - mt[i] * mt[i]);
   }
+  const double setup_s =
+      std::chrono::duration<double>(Clock::now() - t_setup_start).count();
 
   std::vector<float> cpu(n_pixels);
+  const auto t_exec_start = Clock::now();
   sky_image_formation(nant, n_pixels, freq, vis_abs.data(), vis_angle.data(),
                       u.data(), v.data(), w.data(), lt.data(), mt.data(),
                       nt.data(), cpu.data());
+  const double execution_s =
+      std::chrono::duration<double>(Clock::now() - t_exec_start).count();
+
+  if (!json_path.empty()) {
+    write_measurements(json_path, nant, npix_l, npix_m, n_pixels, freq,
+                       input_s, setup_s, execution_s);
+  }
 
   if (std::find(argv, argv + argc, std::string("--dump-cpu")) != argv + argc) {
     FILE *out = std::fopen("allsky_cpu.bin", "wb");
