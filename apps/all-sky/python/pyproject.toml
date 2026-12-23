@@ -25,6 +25,9 @@ dependencies = [
     "h5py>=3.16.0",
 ]
 
+[project.scripts]
+all-sky = "all_sky_python.main:main"
+
 [build-system]
 requires = ["uv_build>=0.12.15,<0.13"]
 build-backend = "uv_build"
