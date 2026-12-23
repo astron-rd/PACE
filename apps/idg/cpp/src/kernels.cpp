@@ -347,7 +347,6 @@ float compute_n(float l, float m) {
   return tmp / (1.0 + std::sqrt(1.0 - tmp));
 }
 
-
 // Run-time switch that lets a single binary execute either the offloaded
 // image-formation kernel or the CPU reference path, so their outputs can be
 // compared within float precision in the same executable. Only compiled when an
@@ -369,36 +368,34 @@ static bool idg_offload_enabled() {
 // body carries no shared scratch state, and the phase phasor is computed inline
 // with the real/imag part of exp(i*phase) (cos/sin) instead of
 // exp(std::complex<float>) so it lowers to device code unchanged. The buffers
-// use the separate memory model (-gpu=...,mem:separate), i.e. no unified/managed
-// memory; see CMakeLists.txt for why pinnedalloc is omitted.
-void visibilities_to_subgrid_gpu(int subgrid_size, int nr_correlations_in,
-                                 int nr_correlations_out, int n_baselines_total,
-                                 int n_timesteps_total, int n_channels_total,
-                                 int bl, int offset,
-                                 int nr_timesteps, int channel_begin,
-                                 int channel_end, float u_offset, float v_offset,
-                                 float w_offset, float image_size,
-                                 const float *wavenumbers, const UVW *uvw,
-                                 const std::complex<float> *visibilities,
-                                 const float *taper,
-                                 std::complex<float> *subgrid) {
+// use the separate memory model (-gpu=...,mem:separate), i.e. no
+// unified/managed memory; see CMakeLists.txt for why pinnedalloc is omitted.
+void visibilities_to_subgrid_gpu(
+    int subgrid_size, int nr_correlations_in, int nr_correlations_out,
+    int n_baselines_total, int n_timesteps_total, int n_channels_total, int bl,
+    int offset, int nr_timesteps, int channel_begin, int channel_end,
+    float u_offset, float v_offset, float w_offset, float image_size,
+    const float *wavenumbers, const UVW *uvw,
+    const std::complex<float> *visibilities, const float *taper,
+    std::complex<float> *subgrid) {
   const float half_subgrid = subgrid_size / 2.0f;
 
 #ifdef IDG_GPU_TARGET_OMP
-#pragma omp target teams distribute parallel for collapse(2)                  \
-    is_device_ptr(visibilities)                                               \
-    map(to : wavenumbers[0 : n_channels_total],                              \
-            taper[0 : subgrid_size * subgrid_size],                           \
-            uvw[0 : n_baselines_total * n_timesteps_total])                   \
+#pragma omp target teams distribute parallel for collapse(2)                   \
+    is_device_ptr(visibilities)                                                \
+    map(to : wavenumbers[0 : n_channels_total],                                \
+            taper[0 : subgrid_size * subgrid_size],                            \
+            uvw[0 : n_baselines_total * n_timesteps_total])                    \
     map(from : subgrid[0 : nr_correlations_out * subgrid_size * subgrid_size])
 #elif defined(IDG_GPU_TARGET_ACC)
-#pragma acc parallel loop collapse(2)                                         \
-    present(visibilities[0 : n_baselines_total * n_timesteps_total *        \
-                         n_channels_total * nr_correlations_in])             \
-    copyin(wavenumbers[0 : n_channels_total],                                \
-           taper[0 : subgrid_size * subgrid_size],                           \
-           uvw[0 : n_baselines_total * n_timesteps_total])                    \
-        copyout(subgrid[0 : nr_correlations_out * subgrid_size * subgrid_size])
+#pragma acc parallel loop collapse(2) present(                                 \
+    visibilities[0 : n_baselines_total * n_timesteps_total *                   \
+                 n_channels_total * nr_correlations_in])                       \
+    copyin(wavenumbers[0 : n_channels_total],                                  \
+           taper[0 : subgrid_size * subgrid_size],                             \
+           uvw[0 : n_baselines_total * n_timesteps_total])                     \
+        copyout(                                                               \
+            subgrid[0 : nr_correlations_out * subgrid_size * subgrid_size])
 #endif
   for (int y = 0; y < subgrid_size; ++y) {
     for (int x = 0; x < subgrid_size; ++x) {
@@ -434,12 +431,12 @@ void visibilities_to_subgrid_gpu(int subgrid_size, int nr_correlations_in,
       }
 
       const float sph = taper[y * subgrid_size + x];
-      const long x_dst = (static_cast<long>(x) +
-                          static_cast<long>(half_subgrid)) %
-                         subgrid_size;
-      const long y_dst = (static_cast<long>(y) +
-                          static_cast<long>(half_subgrid)) %
-                         subgrid_size;
+      const long x_dst =
+          (static_cast<long>(x) + static_cast<long>(half_subgrid)) %
+          subgrid_size;
+      const long y_dst =
+          (static_cast<long>(y) + static_cast<long>(half_subgrid)) %
+          subgrid_size;
 
       for (int pol = 0; pol < nr_correlations_out; ++pol) {
         subgrid[(static_cast<long>(pol) * subgrid_size + y_dst) * subgrid_size +
@@ -476,7 +473,6 @@ void visibilities_to_subgrid(
       (y_coordinate + subgrid_size / 2.0f - grid_size / 2.0f) *
       (2.0f * M_PI / image_size);
   const float w_offset = 2.0f * M_PI * w_offset_in_lambda;
-
 
   const float half_subgrid = subgrid_size / 2.0f;
   const float image_scale = image_size / subgrid_size;

@@ -40,8 +40,8 @@ void Gridder::grid_onto_subgrids(
   // offloaded pixel loop) inside another, which is not a valid offload shape.
   // All other configurations keep the original dynamic CPU schedule.
 #if defined(IDG_GPU_TARGET_OMP) || defined(IDG_GPU_TARGET_ACC)
-  // Keep the large visibility array resident on the device for the whole pass by
-  // opening a data region that maps it once, with the per-subgrid kernel
+  // Keep the large visibility array resident on the device for the whole pass
+  // by opening a data region that maps it once, with the per-subgrid kernel
   // reusing that mapping (OMP: target data map(to); ACC: acc data copyin with
   // the kernel's present clause). The small read-only inputs (wavenumbers,
   // taper, uvw) stay per-call-mapped, which avoids NVHPC's present-table
@@ -56,8 +56,7 @@ void Gridder::grid_onto_subgrids(
     const std::size_t n_pol = visibilities.shape()[3];
     const std::complex<float> *vis_device = visibilities.data();
 #if defined(IDG_GPU_TARGET_OMP)
-#pragma omp target data                                     \
-    map(to : vis_device[0 : n_bl * n_ts * n_ch * n_pol])
+#pragma omp target data map(to : vis_device[0 : n_bl * n_ts * n_ch * n_pol])
 #elif defined(IDG_GPU_TARGET_ACC)
 #pragma acc data copyin(vis_device[0 : n_bl * n_ts * n_ch * n_pol])
 #endif
