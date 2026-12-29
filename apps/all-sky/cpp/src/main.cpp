@@ -163,6 +163,13 @@ int main(int argc, char **argv) {
   sky_image_formation_cpu(nant, n_pixels, freq, vis_abs.data(),
                           vis_angle.data(), u.data(), v.data(), w.data(),
                           lt.data(), mt.data(), nt.data(), cpu.data());
+#if defined(ALL_SKY_GPU_TARGET_OMP) || defined(ALL_SKY_GPU_TARGET_ACC)
+  // Warm up the offload runtime before timing so first-launch/JIT setup is not
+  // included in the reported execution time.
+  sky_image_formation(nant, n_pixels, freq, vis_abs.data(), vis_angle.data(),
+                      u.data(), v.data(), w.data(), lt.data(), mt.data(),
+                      nt.data(), device.data());
+#endif
   const auto t_exec_start = Clock::now();
   sky_image_formation(nant, n_pixels, freq, vis_abs.data(), vis_angle.data(),
                       u.data(), v.data(), w.data(), lt.data(), mt.data(),

@@ -65,9 +65,12 @@ against rtol 1e-4, the same tolerance `tests/verify.py` applies.
 
 Pass `--json <file>` to write the run's measurements as JSON. The file contains
 only the run's `parameters` and `timings` (seconds per phase: `input`,
-`preprocessing`, `execution`). Wrap and validate it with the benchmark record
-tool, which adds the version, timestamp, application, language, framework,
-commit and hardware metadata:
+`preprocessing`, `execution`). The `execution` timing covers only the
+backend-selected `sky_image_formation` call; the CPU reference call used for
+validation is untimed. On GPU builds a warm-up offload is run before timing so
+the first-launch/JIT setup is excluded. Wrap and validate the JSON with the
+benchmark record tool, which adds the version, timestamp, application,
+language, framework, commit and hardware metadata:
 
 ```sh
 ./build-off/allsky --input allsky_input.bin --npix-l 256 --npix-m 256 \
