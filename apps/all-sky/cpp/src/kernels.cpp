@@ -1,6 +1,5 @@
 #include <cmath>
 #include <numbers>
-#include <stdexcept>
 
 #include "kernels.hpp"
 
@@ -9,6 +8,11 @@ namespace allsky {
 namespace {
 
 constexpr double kSpeedOfLight = 299792458.0;
+
+float phase_scale(double freq) {
+  return static_cast<float>(-2.0 * std::numbers::pi_v<double> * freq /
+                            kSpeedOfLight);
+}
 
 // Host reference loop body: the per-pixel mean over the nant*nant antenna
 // pairs. The reduction is serial per pixel so the loop body has no shared
@@ -44,8 +48,6 @@ constexpr double kSpeedOfLight = 299792458.0;
     const float ltz = static_cast<float>(lt[z]);                               \
     const float mtp = static_cast<float>(mt[z]);                               \
     const float ntm = static_cast<float>(nt[z]) - 1.0f;                         \
-    const float phase0 = static_cast<float>(                                   \
-        -2.0 * std::numbers::pi_v<double> * freq / kSpeedOfLight);             \
     double acc = 0.0;                                                          \
     for (std::size_t pair = 0; pair < nant * nant; ++pair) {                   \
       const float prod = u[pair] * ltz + v[pair] * mtp + w[pair] * ntm;         \
@@ -98,18 +100,20 @@ void sky_image_formation(std::size_t nant, std::size_t n_pixels, double freq,
                          const double *lt, const double *mt, const double *nt,
                          float *image) {
 #ifdef ALL_SKY_GPU_TARGET_OMP
+  const float phase0 = phase_scale(freq);
 #pragma omp target teams distribute parallel for map(                          \
         to : vis_abs[0 : nant * nant], vis_angle[0 : nant * nant])             \
     map(to : u[0 : nant * nant], v[0 : nant * nant], w[0 : nant * nant])       \
     map(to : lt[0 : n_pixels], mt[0 : n_pixels], nt[0 : n_pixels])             \
-    map(from : image[0 : n_pixels])
+    map(from : image[0 : n_pixels]) firstprivate(phase0)
   ALL_SKY_IMAGE_LOOP_BODY_DEVICE
 #elif defined(ALL_SKY_GPU_TARGET_ACC)
+  const float phase0 = phase_scale(freq);
 #pragma acc parallel loop copyin(vis_abs[0 : nant * nant],                     \
                                  vis_angle[0 : nant * nant])                   \
     copyin(u[0 : nant * nant], v[0 : nant * nant], w[0 : nant * nant])         \
         copyin(lt[0 : n_pixels], mt[0 : n_pixels], nt[0 : n_pixels])           \
-            copyout(image[0 : n_pixels])
+            copyout(image[0 : n_pixels]) firstprivate(phase0)
   ALL_SKY_IMAGE_LOOP_BODY_DEVICE
 #else
 #ifdef ALL_SKY_USE_OPENMP
