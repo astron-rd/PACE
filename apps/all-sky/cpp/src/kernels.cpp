@@ -16,10 +16,9 @@ float phase_scale(double freq) {
 
 // Host reference loop body: the per-pixel mean over the nant*nant antenna
 // pairs. The reduction is serial per pixel so the loop body has no shared
-// scratch state and the parallel loops (OpenMP threads, OpenMP target teams,
-// or OpenACC) only split the pixel index space. The host reference keeps this
-// double-precision math as its own exact ground truth; the offloaded paths use
-// ALL_SKY_IMAGE_LOOP_BODY_DEVICE below.
+// scratch state and the parallel loops only split the pixel index space. The
+// host reference keeps this double-precision math as its own exact ground
+// truth; the offloaded paths use ALL_SKY_IMAGE_LOOP_BODY_DEVICE below.
 #define ALL_SKY_IMAGE_LOOP_BODY                                                \
   for (std::size_t z = 0; z < n_pixels; ++z) {                                 \
     double acc = 0.0;                                                          \
@@ -36,13 +35,9 @@ float phase_scale(double freq) {
   }
 
 // Offload-specific loop body. Identical reduction structure, but the phase and
-// the cosine are evaluated in single precision so each device thread pays the
-// hardware-SFU cost of cosf instead of a software-emulated double-precision
-// transcendental for every pair. The per-pixel sum still accumulates in double
-// (and is divided by nant*nant before the float store), so the device result
-// stays within float tolerance of the CPU reference: profiled max |cpu-device|
-// ~1.25 on 205k-pixel grids, PASS at the 64*FLT_EPSILON relative check, while
-// dropping the device kernel from ~380 ms to ~19 ms per call on B4000.
+// the cosine are evaluated in single precision while the per-pixel sum still
+// accumulates in double (and is divided by nant*nant before the float store).
+// This keeps the device result within float tolerance of the CPU reference.
 #define ALL_SKY_IMAGE_LOOP_BODY_DEVICE                                         \
   for (std::size_t z = 0; z < n_pixels; ++z) {                                 \
     const float ltz = static_cast<float>(lt[z]);                               \

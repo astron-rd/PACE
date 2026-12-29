@@ -21,59 +21,52 @@ if(ALL_SKY_USE_OPENMP)
 endif()
 
 # GPU offloading backend for the image-formation kernel: off | omp | acc. omp:
-# OpenMP target offloading; acc: OpenACC. Build with the matching backend
-# compiler (e.g. NVHPC nvc++ -mp=gpu or -acc); the pragma is in src/kernels.cpp,
-# the flags below only add the compile/link switches. Use
-# -DALL_SKY_GPU_BACKEND=omp|acc together with -DCMAKE_CXX_COMPILER=nvc++ on the
-# command line. The kernel host buffers are pinned via the
-# -gpu=mem:separate:pinnedalloc route, which avoids pageable copies.
+# OpenMP target offloading; acc: OpenACC. Use with NVHPC nvc++ and the matching
+# backend flag; the pragma is in src/kernels.cpp. Host buffers are pinned via
+# -gpu=mem:separate:pinnedalloc to avoid pageable copies.
 set(ALL_SKY_GPU_BACKEND
     "off"
     CACHE STRING
           "GPU offload backend for the image-formation kernel: off, omp, acc")
 set_property(CACHE ALL_SKY_GPU_BACKEND PROPERTY STRINGS off omp acc)
+
+set(ALL_SKY_GPU_OFFLOAD_FLAG "")
 if(ALL_SKY_GPU_BACKEND STREQUAL "omp")
   add_definitions(-DALL_SKY_GPU_TARGET_OMP)
+  set(ALL_SKY_GPU_OFFLOAD_FLAG -mp=gpu)
 elseif(ALL_SKY_GPU_BACKEND STREQUAL "acc")
   add_definitions(-DALL_SKY_GPU_TARGET_ACC)
+  set(ALL_SKY_GPU_OFFLOAD_FLAG -acc)
+elseif(NOT ALL_SKY_GPU_BACKEND STREQUAL "off")
+  message(FATAL_ERROR "ALL_SKY_GPU_BACKEND must be off, omp or acc")
 endif()
 
-# GPU compute capabilities for the -gpu= flag, in the style of CMake's
-# CMAKE_CUDA_ARCHITECTURES: bare numbers (70, 80, 86, ...) or the keywords
-# native, all and all-major. The default covers the GPU models used for the
-# all-sky app in one multi-arch fatbin: AD4000 (89) and B4000 (120). A
-# single-arch build crashes on the other card, so narrow the list only when the
-# target machine is known.
+# GPU compute capabilities for -gpu=: numeric capabilities (e.g. 89), or one
+# of native, all, all-major. The default produces one fatbin for Ada (sm_89)
+# and Blackwell (sm_120).
 set(ALL_SKY_GPU_ARCHITECTURES
     "89;120"
     CACHE STRING "GPU compute capabilities, e.g. 89;120 or native")
 
-# Configure targets
-set(ALL_SKY_GPU_TARGET "")
-string(REPLACE " " ";" ALL_SKY_GPU_ARCH_LIST "${ALL_SKY_GPU_ARCHITECTURES}")
-foreach(arch IN LISTS ALL_SKY_GPU_ARCH_LIST)
-  if(arch MATCHES "^[0-9]+$" OR arch MATCHES "^(native|all|all-major)$")
-    string(APPEND ALL_SKY_GPU_TARGET "cc${arch},")
-  else()
-    message(
-      FATAL_ERROR
-        "ALL_SKY_GPU_ARCHITECTURES entry '${arch}' must be a numeric "
-        "compute capability (e.g. 89) or one of native, all, all-major")
+if(ALL_SKY_GPU_OFFLOAD_FLAG)
+  set(ALL_SKY_GPU_TARGETS "")
+  foreach(arch IN LISTS ALL_SKY_GPU_ARCHITECTURES)
+    if(NOT arch MATCHES "^([0-9]+|native|all|all-major)$")
+      message(
+        FATAL_ERROR
+          "Invalid ALL_SKY_GPU_ARCHITECTURES entry '${arch}'; expected a "
+          "numeric capability or one of native, all, all-major")
+    endif()
+    list(APPEND ALL_SKY_GPU_TARGETS "cc${arch}")
+  endforeach()
+  if(NOT ALL_SKY_GPU_TARGETS)
+    message(FATAL_ERROR "ALL_SKY_GPU_ARCHITECTURES must not be empty")
   endif()
-endforeach()
-if(ALL_SKY_GPU_TARGET STREQUAL "")
-  message(
-    FATAL_ERROR "ALL_SKY_GPU_ARCHITECTURES must contain at least one entry, "
-                "e.g. 89;120")
-endif()
-string(REGEX REPLACE ",$" "" ALL_SKY_GPU_TARGET "${ALL_SKY_GPU_TARGET}")
-set(ALL_SKY_GPU_FLAGS "-gpu=${ALL_SKY_GPU_TARGET},mem:separate:pinnedalloc")
-if(ALL_SKY_GPU_BACKEND STREQUAL "acc")
-  add_compile_options(-acc ${ALL_SKY_GPU_FLAGS})
-  add_link_options(-acc ${ALL_SKY_GPU_FLAGS})
-elseif(ALL_SKY_GPU_BACKEND STREQUAL "omp")
-  add_compile_options(-mp=gpu ${ALL_SKY_GPU_FLAGS})
-  add_link_options(-mp=gpu ${ALL_SKY_GPU_FLAGS})
+  list(JOIN ALL_SKY_GPU_TARGETS "," ALL_SKY_GPU_TARGETS)
+  set(ALL_SKY_GPU_FLAGS ${ALL_SKY_GPU_OFFLOAD_FLAG}
+      "-gpu=${ALL_SKY_GPU_TARGETS},mem:separate:pinnedalloc")
+  add_compile_options(${ALL_SKY_GPU_FLAGS})
+  add_link_options(${ALL_SKY_GPU_FLAGS})
 endif()
 
 find_package(OpenMP)
