@@ -170,11 +170,6 @@ int main(int argc, char **argv) {
   const double execution_s =
       std::chrono::duration<double>(Clock::now() - t_exec_start).count();
 
-  if (!json_path.empty()) {
-    write_measurements(json_path, nant, npix_l, npix_m, n_pixels, freq, input_s,
-                       setup_s, execution_s);
-  }
-
   if (std::find(argv, argv + argc, std::string("--dump-cpu")) != argv + argc) {
     FILE *out = std::fopen("allsky_cpu.bin", "wb");
     std::fwrite(cpu.data(), sizeof(float), cpu.size(), out);
@@ -218,6 +213,11 @@ int main(int argc, char **argv) {
   std::cout << "CPU-only build; device run is the host loop (" << fails
             << " pixels differ)\n";
 #endif
+
+  if (!json_path.empty()) {
+    write_measurements(json_path, nant, npix_l, npix_m, n_pixels, freq, input_s,
+                       setup_s, execution_s);
+  }
 
   // Optional cross-check of the CPU image against a stored reference image.
   // Place each CPU raveled value at its (row, col) on the <1.0 unit-circle
