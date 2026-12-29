@@ -265,6 +265,20 @@ Concrete numbers for all of the above belong with the benchmark
 specification work. The qualitative effects are what transfer to other
 apps.
 
+## Lessons from the all-sky port
+
+The PACE all-sky imaging kernel was offloaded to both frameworks on the `gpu-offload-lofty` branch (`apps/all-sky/cpp`).
+
+### Evaluate device transcendentals in single precision
+
+The device loop originally evaluated `std::cos(double)` for every antenna pair. Double-precision transcendentals are software-emulated on NVIDIA, so the transcendental dominated the kernel even though the arithmetic around it was simple. Evaluating the phase and the cosine in single precision (`std::cos(float)`, i.e. `cosf`) moves the work to the hardware SFU while accumulating each pixel in double, which keeps the device result within float tolerance of the CPU reference. The host path keeps its double-precision math as exact ground truth so the stored-reference check is unchanged.
+
+### OpenMP target offloads to both NVIDIA and AMD
+
+The same OpenMP target source compiles and runs on NVIDIA with NVHPC (OpenMP and OpenACC) and on the R9700 with ROCm 7.14 clang (OpenMP only). OpenACC remains NVIDIA-only; build commands and gotchas are in `apps/all-sky/cpp/README.md`.
+
+Any concrete numbers for the all-sky port also belong with the benchmark specification work; the qualitative effects are what transfer to other apps.
+
 ## Recommendation
 
 - Use **NVHPC (`nvc++`)** as the default GPU offload compiler. It is the only

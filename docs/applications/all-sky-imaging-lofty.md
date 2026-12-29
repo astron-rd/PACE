@@ -129,6 +129,10 @@ The main point for PACE is therefore not to redesign the algorithm, but to
 isolate the all-sky imaging computation as a reference workload for comparing
 programming languages and parallelisation or acceleration strategies.
 
+## GPU offloading
+
+The all-sky image-formation kernel in the C++ reference (`apps/all-sky/cpp`) has optional OpenMP target and OpenACC GPU offload backends. OpenMP target offloads to both NVIDIA and AMD GPUs; OpenACC is supported through NVHPC on NVIDIA GPUs only. The offload findings and pitfalls live in the [GPU offloading for C++](../general/technologies/gpu-offloading.md) page.
+
 ## References
 
 - ASTRON LOFTY repository. https://git.astron.nl/bassa/lofty
