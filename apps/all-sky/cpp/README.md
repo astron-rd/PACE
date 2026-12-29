@@ -61,13 +61,13 @@ The reference check reports the relative masked difference (l2 + m2 < 0.99) agai
 
 At `NPIX=512`, `nant=96` (205,012 pixels), measured on a DAS-6 GPU node with NVHPC 26.9 (NVIDIA) and ROCm 7.14 (AMD) using 50 steady-state iterations after warm-up:
 
-| Device                    | Backend         | max \|cpu - device\| | ms/call |
-| ------------------------- | --------------- | -------------------- | ------- |
-| RTX PRO 4000 Blackwell    | OpenMP target   | 1.25                 | 18.5    |
-| RTX PRO 4000 Blackwell    | OpenACC         | 1.25                 | 21.1    |
-| RTX 4000 Ada Generation   | OpenMP target   | 1.25                 | 28.9    |
-| RTX 4000 Ada Generation   | OpenACC         | 1.25                 | 31.1    |
-| Radeon AI PRO R9700       | OpenMP (ROCm)   | 1.25                 | 20.0    |
+| Device                  | Backend       | max \|cpu - device\| | ms/call |
+| ----------------------- | ------------- | -------------------- | ------- |
+| RTX PRO 4000 Blackwell  | OpenMP target | 1.25                 | 18.5    |
+| RTX PRO 4000 Blackwell  | OpenACC       | 1.25                 | 21.1    |
+| RTX 4000 Ada Generation | OpenMP target | 1.25                 | 28.9    |
+| RTX 4000 Ada Generation | OpenACC       | 1.25                 | 31.1    |
+| Radeon AI PRO R9700     | OpenMP (ROCm) | 1.25                 | 20.0    |
 
 All offloaded runs pass the relative `64 * FLT_EPSILON` check against the CPU reference. The 8-thread NVHPC host reference measured ~349 ms/call on the same node in the same session. CPU and GPU clocks vary between runs, so compare variants within one job rather than across runs.
 

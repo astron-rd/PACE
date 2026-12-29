@@ -43,16 +43,16 @@ float phase_scale(double freq) {
 // stays within float tolerance of the CPU reference: profiled max |cpu-device|
 // ~1.25 on 205k-pixel grids, PASS at the 64*FLT_EPSILON relative check, while
 // dropping the device kernel from ~380 ms to ~19 ms per call on B4000.
-#define ALL_SKY_IMAGE_LOOP_BODY_DEVICE                                        \
+#define ALL_SKY_IMAGE_LOOP_BODY_DEVICE                                         \
   for (std::size_t z = 0; z < n_pixels; ++z) {                                 \
     const float ltz = static_cast<float>(lt[z]);                               \
     const float mtp = static_cast<float>(mt[z]);                               \
-    const float ntm = static_cast<float>(nt[z]) - 1.0f;                         \
+    const float ntm = static_cast<float>(nt[z]) - 1.0f;                        \
     double acc = 0.0;                                                          \
     for (std::size_t pair = 0; pair < nant * nant; ++pair) {                   \
-      const float prod = u[pair] * ltz + v[pair] * mtp + w[pair] * ntm;         \
+      const float prod = u[pair] * ltz + v[pair] * mtp + w[pair] * ntm;        \
       const float phase = phase0 * prod + vis_angle[pair];                     \
-      acc += static_cast<double>(std::cos(phase)) *                             \
+      acc += static_cast<double>(std::cos(phase)) *                            \
              static_cast<double>(vis_abs[pair]);                               \
     }                                                                          \
     image[z] = static_cast<float>(acc / (static_cast<double>(nant) * nant));   \
