@@ -1,6 +1,6 @@
 # All-sky C++ reference app
 
-C++ port of the all-sky image-formation app in the python package `all_sky_numba.py` and `all_sky_jax.py`. The image-formation kernel in `src/kernels.cpp` sums each sky pixel's visibility contribution over every antenna pair. The host reference keeps double-precision phase and cosine math, while the GPU offload paths evaluate those in single precision and still accumulate each pixel in double. The offloaded kernel runs under either an OpenMP target or OpenACC backend, selected at configure time the same way the dedisp app selects theirs. The host loop is parallelised with OpenMP threads over pixels when `ALL_SKY_USE_OPENMP` is enabled.
+C++ port of the all-sky image-formation app in the python package `all_sky_numba.py` and `all_sky_jax.py`. The image-formation kernel in `src/kernels.cpp` sums each sky pixel's visibility contribution over every antenna pair. The host reference keeps double-precision phase and cosine math, while the GPU offload paths evaluate those in single precision and still accumulate each pixel in double. The host loop is parallelised with OpenMP threads over pixels when `ALL_SKY_USE_OPENMP` is enabled.
 
 Build the host-only version:
 
@@ -9,7 +9,13 @@ cmake -S . -B build-off -DCMAKE_BUILD_TYPE=Release
 cmake --build build-off
 ```
 
-Build with NVHPC OpenMP target offloading (multi-arch fatbin for the NVIDIA RTX 4000 Ada Generation, `sm_89`, and RTX PRO 4000 Blackwell, `sm_120`, with host buffers pinned via `-gpu=mem:separate:pinnedalloc`):
+## GPU Offloading
+
+The `sky_image_formation` kernel can be offloaded to a GPU with OpenMP target tasks (`-DALL_SKY_GPU_BACKEND=omp`) or OpenACC (`=acc`), selected at configure time. The pragma lives in `src/kernels.cpp`. The CPU path (`=off`, the default) is unchanged. The kernel host buffers are pinned with NVHPC's `-gpu=mem:separate:pinnedalloc`, which avoids the pageable-copy penalty. See the [GPU offloading documentation](../../docs/general/technologies/gpu-offloading.md) for the design decisions and findings behind these flags.
+
+### NVIDIA (NVHPC)
+
+Build with the NVHPC `nvc++` compiler and set the backend and GPU architectures:
 
 ```sh
 cmake -S . -B build-omp -DCMAKE_BUILD_TYPE=Release \
@@ -18,9 +24,13 @@ cmake -S . -B build-omp -DCMAKE_BUILD_TYPE=Release \
 cmake --build build-omp
 ```
 
-Use `-DALL_SKY_GPU_BACKEND=acc` for the OpenACC path (`-acc`). Run `OMP_TARGET_OFFLOAD=mandatory ./build-omp/allsky ...` so the OpenMP build fails loudly if no device is present. Select a GPU with `CUDA_VISIBLE_DEVICES` when several cards are installed.
+- `-DALL_SKY_GPU_ARCHITECTURES` defaults to `89;120` in CMAKE_CUDA_ARCHITECTURES style, one multi-arch fatbin that runs natively on the NVIDIA RTX 4000 Ada Generation (`sm_89`) and RTX PRO 4000 Blackwell (`sm_120`). Narrow to fewer entries only when the target machine is known, because a single-arch binary crashes on the other card.
+- `-DALL_SKY_GPU_BACKEND=acc` selects the OpenACC path (`-acc`).
+- `OMP_TARGET_OFFLOAD=mandatory ./build-omp/allsky ...` makes host fallback fail loudly, to confirm real offload. Select a GPU with `CUDA_VISIBLE_DEVICES` when several cards are installed.
 
-The same OpenMP target source also builds for AMD GPUs with the ROCm clang compiler. For the Radeon AI PRO R9700 (ROCm 7.14, `gfx1201`):
+### AMD (ROCm clang)
+
+ROCm's bundled clang compiles OpenMP target offload for the AMD Radeon AI PRO R9700. CMake's NVHPC flags are not portable, so for AMD compile directly:
 
 ```sh
 ROCM_ROOT=/path/to/rocm-7.14.0
@@ -33,7 +43,7 @@ LD_LIBRARY_PATH=$ROCM_ROOT/core-7.14/lib/llvm/lib:$ROCM_ROOT/lib:$LD_LIBRARY_PAT
     OMP_TARGET_OFFLOAD=mandatory ./build-rocm/allsky ...
 ```
 
-OpenACC is supported through NVHPC on NVIDIA GPUs only; ROCm provides the OpenMP target path on AMD.
+The same source offloads correctly on both vendors and passes the float-precision check (`64 * FLT_EPSILON` relative) against the CPU reference. `--offload-arch=gfx1201` is the runtime-visible architecture the R9700 reports. OpenACC is supported through NVHPC on NVIDIA GPUs only; ROCm provides the OpenMP target path on AMD.
 
 ## Prepare input
 
@@ -55,21 +65,7 @@ The binary runs the kernel twice — once on the host with `sky_image_formation_
 ./build-omp/allsky --input allsky_input.bin --ref allsky_reference.bin
 ```
 
-The reference check reports the relative masked difference (l2 + m2 < 0.99) against rtol 1e-4, the same tolerance `tests/verify.py` applies.
-
-## Measured offload results
-
-At `NPIX=512`, `nant=96` (205,012 pixels), measured on a DAS-6 GPU node with NVHPC 26.9 (NVIDIA) and ROCm 7.14 (AMD) using 50 steady-state iterations after warm-up:
-
-| Device                  | Backend       | max \|cpu - device\| | ms/call |
-| ----------------------- | ------------- | -------------------- | ------- |
-| RTX PRO 4000 Blackwell  | OpenMP target | 1.25                 | 18.5    |
-| RTX PRO 4000 Blackwell  | OpenACC       | 1.25                 | 21.1    |
-| RTX 4000 Ada Generation | OpenMP target | 1.25                 | 28.9    |
-| RTX 4000 Ada Generation | OpenACC       | 1.25                 | 31.1    |
-| Radeon AI PRO R9700     | OpenMP (ROCm) | 1.25                 | 20.0    |
-
-All offloaded runs pass the relative `64 * FLT_EPSILON` check against the CPU reference. The 8-thread NVHPC host reference measured ~349 ms/call on the same node in the same session. CPU and GPU clocks vary between runs, so compare variants within one job rather than across runs.
+The reference check reports the relative masked difference (l2 + m2 < 0.99) against rtol 1e-4, the same tolerance `tests/verify.py` applies. Offloaded runs on the Ada, Blackwell and R9700 GPUs were verified against the CPU reference within the float-precision check.
 
 ## Emit benchmark measurements
 

@@ -224,7 +224,7 @@ partition, with matching checksums and float accuracy against a CPU
 reference:
 
 ```sh
-amdclang++ -O3 -std=c++20 -fopenmp -fopenmp-targets=amdgcn-amd-amdhsa \
+clang++ -O3 -std=c++20 -fopenmp -fopenmp-targets=amdgcn-amd-amdhsa \
   --offload-arch=gfx1201 -I include app.cpp kernels.cpp -o app_amd
 OMP_TARGET_OFFLOAD=mandatory ./app_amd   # mandatory: host fallback fails loudly
 ```
@@ -261,13 +261,23 @@ mistakes. Watch for these before trusting a GPU number:
     GPU work happened. Set `OMP_TARGET_OFFLOAD=mandatory` so a fallback fails
     loudly, and check results against a CPU reference.
 
-## Lessons from the all-sky port
-
-The all-sky C++ app (`apps/all-sky/cpp`) exercises both OpenMP target and OpenACC on the same direct-imaging kernel. Its host reference keeps double-precision phase and cosine math, while the offloaded path evaluates the phase and cosine in single precision and still accumulates each pixel in double. On NVIDIA, `std::cos(double)` is software-emulated on the device, so the double-precision transcendental dominated the kernel; using single precision (`std::cos(float)`, i.e. `cosf`) moves it to the hardware SFU and gave an order-of-magnitude speedup while keeping the result within float tolerance of the CPU reference. The same OpenMP target source also compiles and runs on the R9700 with ROCm 7.14 using the command above, while OpenACC remains NVIDIA-only. See `apps/all-sky/cpp/README.md` for the exact build flags and measured results across Ada, Blackwell and R9700.
-
 Concrete numbers for all of the above belong with the benchmark
 specification work. The qualitative effects are what transfer to other
 apps.
+
+## Lessons from the all-sky port
+
+The PACE all-sky imaging kernel was offloaded to both frameworks on the `gpu-offload-lofty` branch (`apps/all-sky/cpp`).
+
+### Evaluate device transcendentals in single precision
+
+The device loop originally evaluated `std::cos(double)` for every antenna pair. Double-precision transcendentals are software-emulated on NVIDIA, so the transcendental dominated the kernel even though the arithmetic around it was simple. Evaluating the phase and the cosine in single precision (`std::cos(float)`, i.e. `cosf`) moves the work to the hardware SFU while accumulating each pixel in double, which keeps the device result within float tolerance of the CPU reference. The host path keeps its double-precision math as exact ground truth so the stored-reference check is unchanged.
+
+### OpenMP target offloads to both NVIDIA and AMD
+
+The same OpenMP target source compiles and runs on NVIDIA with NVHPC (OpenMP and OpenACC) and on the R9700 with ROCm 7.14 clang (OpenMP only). OpenACC remains NVIDIA-only; build commands and gotchas are in `apps/all-sky/cpp/README.md`.
+
+Any concrete numbers for the all-sky port also belong with the benchmark specification work; the qualitative effects are what transfer to other apps.
 
 ## Recommendation
 
