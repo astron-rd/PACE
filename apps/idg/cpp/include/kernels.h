@@ -52,3 +52,16 @@ void visibilities_to_subgrid(
     const xt::xarray<UVW> &uvw, const xt::xarray<float> &taper,
     size_t nr_correlations_in, size_t subgrid_size,
     xt::xarray<std::complex<float>> &subgrid);
+
+bool idg_gpu_offload_enabled();
+
+// Gridding pass for all subgrids in one offload region. Compiles to a
+// no-op when no offload backend is enabled, so callers must check
+// idg_gpu_offload_enabled() first.
+void visibilities_to_subgrids_gpu(
+    const xt::xarray<Metadata> &metadata, float w_step, int grid_size,
+    float image_size, const xt::xarray<float> &wavenumbers,
+    const xt::xarray<std::complex<float>> &visibilities,
+    const xt::xarray<UVW> &uvw, const xt::xarray<float> &taper,
+    size_t nr_correlations_in, size_t subgrid_size,
+    xt::xarray<std::complex<float>> &subgrids);

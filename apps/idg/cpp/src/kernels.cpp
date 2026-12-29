@@ -348,11 +348,12 @@ float compute_n(float l, float m) {
 }
 
 // Run-time switch that lets a single binary execute either the offloaded
-// image-formation kernel or the CPU reference path, so their outputs can be
-// compared within float precision in the same executable. Only compiled when an
-// offload backend is enabled (IDG_GPU_BACKEND=omp|acc). Defaults to enabled;
-// set IDG_GPU_OFFLOAD=0 to force the host loop.
-static bool idg_offload_enabled() {
+// kernels or the CPU reference path, so their outputs can be compared within
+// float precision in the same executable. The function is always compiled and
+// reports false when no offload backend is enabled (IDG_GPU_BACKEND=omp|acc);
+// with one, it defaults to enabled and IDG_GPU_OFFLOAD=0 forces the host loop.
+bool idg_gpu_offload_enabled() {
+#if defined(IDG_GPU_TARGET_OMP) || defined(IDG_GPU_TARGET_ACC)
   static const bool enabled = [] {
     const char *env = std::getenv("IDG_GPU_OFFLOAD");
     if (env && std::strcmp(env, "0") == 0) {
@@ -361,87 +362,139 @@ static bool idg_offload_enabled() {
     return true;
   }();
   return enabled;
+#else
+  return false;
+#endif
 }
 
-// Offloaded image-formation kernel over the subgrid pixels: one work item per
-// (y, x) pixel of the subgrid for the subgrid selected by the caller. The loop
-// body carries no shared scratch state, and the phase phasor is computed inline
+// Precomputed per-subgrid launch parameters so the batched offload kernel can
+// read them directly from device memory.
+struct SubgridTask {
+  long linear;
+  int nr_timesteps;
+  int channel_begin;
+  int channel_end;
+  float u_offset;
+  float v_offset;
+  float w_offset;
+};
+
+// Offloaded batched image-formation kernel over all subgrid pixels. One work
+// item handles one (y, x) pixel of one subgrid, so a single launch exposes all
+// subgrids to the device. The input arrays are mapped once for the whole pass;
+// there is no per-subgrid copy or launch. The phase phasor is computed inline
 // with the real/imag part of exp(i*phase) (cos/sin) instead of
 // exp(std::complex<float>) so it lowers to device code unchanged.
-void visibilities_to_subgrid_gpu(
-    int subgrid_size, int nr_correlations_in, int nr_correlations_out,
-    int n_baselines_total, int n_timesteps_total, int n_channels_total, int bl,
-    int offset, int nr_timesteps, int channel_begin, int channel_end,
-    float u_offset, float v_offset, float w_offset, float image_size,
-    const float *wavenumbers, const UVW *uvw,
-    const std::complex<float> *visibilities, const float *taper,
-    std::complex<float> *subgrid) {
+void visibilities_to_subgrids_gpu(
+    const xt::xarray<Metadata> &metadata, float w_step, int grid_size,
+    float image_size, const xt::xarray<float> &wavenumbers,
+    const xt::xarray<std::complex<float>> &visibilities,
+    const xt::xarray<UVW> &uvw, const xt::xarray<float> &taper,
+    size_t nr_correlations_in, size_t subgrid_size,
+    xt::xarray<std::complex<float>> &subgrids) {
+#if defined(IDG_GPU_TARGET_OMP) || defined(IDG_GPU_TARGET_ACC)
+  const int nr_subgrids = static_cast<int>(metadata.size());
+  const int subgrid_size_i = static_cast<int>(subgrid_size);
+  const int nr_correlations_in_i = static_cast<int>(nr_correlations_in);
+  const int nr_correlations_out_i = (nr_correlations_in == 4) ? 4 : 1;
+  const int n_baselines_total = static_cast<int>(visibilities.shape()[0]);
+  const int n_timesteps_total = static_cast<int>(visibilities.shape()[1]);
+  const int n_channels_total = static_cast<int>(visibilities.shape()[2]);
   const float half_subgrid = subgrid_size / 2.0f;
 
+  std::vector<SubgridTask> tasks(nr_subgrids);
+  for (int s = 0; s < nr_subgrids; ++s) {
+    const Metadata &m = metadata[s];
+    SubgridTask &task = tasks[s];
+    task.linear =
+        static_cast<long>(m.baseline) * n_timesteps_total + m.time_index;
+    task.nr_timesteps = static_cast<int>(m.nr_timesteps);
+    task.channel_begin = static_cast<int>(m.channel_begin);
+    task.channel_end = static_cast<int>(m.channel_end);
+    const float w_offset_in_lambda = w_step * (m.coordinate.z + 0.5f);
+    task.u_offset = (m.coordinate.x + subgrid_size / 2.0f - grid_size / 2.0f) *
+                    (2.0f * M_PI / image_size);
+    task.v_offset = (m.coordinate.y + subgrid_size / 2.0f - grid_size / 2.0f) *
+                    (2.0f * M_PI / image_size);
+    task.w_offset = 2.0f * M_PI * w_offset_in_lambda;
+  }
+
+  const long n_vis = static_cast<long>(n_baselines_total) * n_timesteps_total *
+                     n_channels_total * nr_correlations_in;
+  const long n_uvw = static_cast<long>(n_baselines_total) * n_timesteps_total;
+  const long n_sub = static_cast<long>(nr_subgrids) * nr_correlations_out_i *
+                     subgrid_size * subgrid_size;
+  const long n_taper = static_cast<long>(subgrid_size) * subgrid_size;
+  const float *wavenumbers_ptr = wavenumbers.data();
+  const UVW *uvw_ptr = uvw.data();
+  const std::complex<float> *vis_ptr = visibilities.data();
+  const float *taper_ptr = taper.data();
+  const SubgridTask *tasks_ptr = tasks.data();
+  std::complex<float> *subgrids_ptr = subgrids.data();
+
 #ifdef IDG_GPU_TARGET_OMP
-#pragma omp target teams distribute parallel for collapse(2)                   \
-    is_device_ptr(visibilities)                                                \
-    map(to : wavenumbers[0 : n_channels_total],                                \
-            taper[0 : subgrid_size * subgrid_size],                            \
-            uvw[0 : n_baselines_total * n_timesteps_total])                    \
-    map(from : subgrid[0 : nr_correlations_out * subgrid_size * subgrid_size])
+#pragma omp target teams distribute parallel for collapse(3)                   \
+    map(to : wavenumbers_ptr[0 : n_channels_total], uvw_ptr[0 : n_uvw],        \
+            vis_ptr[0 : n_vis], taper_ptr[0 : n_taper],                        \
+            tasks_ptr[0 : nr_subgrids]) map(from : subgrids_ptr[0 : n_sub])
 #elif defined(IDG_GPU_TARGET_ACC)
-#pragma acc parallel loop collapse(2) present(                                 \
-    visibilities[0 : n_baselines_total * n_timesteps_total *                   \
-                 n_channels_total * nr_correlations_in])                       \
-    copyin(wavenumbers[0 : n_channels_total],                                  \
-           taper[0 : subgrid_size * subgrid_size],                             \
-           uvw[0 : n_baselines_total * n_timesteps_total])                     \
-        copyout(                                                               \
-            subgrid[0 : nr_correlations_out * subgrid_size * subgrid_size])
+#pragma acc parallel loop collapse(3)                                          \
+    copyin(wavenumbers_ptr[0 : n_channels_total], uvw_ptr[0 : n_uvw],          \
+           vis_ptr[0 : n_vis], taper_ptr[0 : n_taper],                         \
+           tasks_ptr[0 : nr_subgrids]) copyout(subgrids_ptr[0 : n_sub])
 #endif
-  for (int y = 0; y < subgrid_size; ++y) {
-    for (int x = 0; x < subgrid_size; ++x) {
-      const float l = compute_lm(x, subgrid_size, image_size);
-      const float m = compute_lm(y, subgrid_size, image_size);
-      const float n = compute_n(l, m);
+  for (int s = 0; s < nr_subgrids; ++s) {
+    for (int y = 0; y < subgrid_size_i; ++y) {
+      for (int x = 0; x < subgrid_size_i; ++x) {
+        const SubgridTask task = tasks_ptr[s];
+        const float l = compute_lm(x, subgrid_size, image_size);
+        const float m = compute_lm(y, subgrid_size, image_size);
+        const float n = compute_n(l, m);
+        const float phase_offset =
+            task.u_offset * l + task.v_offset * m + task.w_offset * n;
 
-      // Per-pixel correlation accumulators. nr_correlations_out is at most 4.
-      std::complex<float> pixels[4] = {
-          {0.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 0.0f}};
+        std::complex<float> pixels[4] = {
+            {0.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 0.0f}};
 
-      for (int time = 0; time < nr_timesteps; ++time) {
-        const int idx = offset + time;
-        const long linear = static_cast<long>(bl) * n_timesteps_total + idx;
-        const float u = uvw[linear].u;
-        const float v = uvw[linear].v;
-        const float w = uvw[linear].w;
+        for (int time = 0; time < task.nr_timesteps; ++time) {
+          const long linear = task.linear + time;
+          const float u = uvw_ptr[linear].u;
+          const float v = uvw_ptr[linear].v;
+          const float w = uvw_ptr[linear].w;
 
-        const float phase_index = u * l + v * m + w * n;
-        const float phase_offset = u_offset * l + v_offset * m + w_offset * n;
+          const float phase_index = u * l + v * m + w * n;
 
-        for (int chan = channel_begin; chan < channel_end; ++chan) {
-          const float phase = phase_offset - phase_index * wavenumbers[chan];
-          const std::complex<float> phasor{std::cosf(phase), std::sinf(phase)};
+          for (int chan = task.channel_begin; chan < task.channel_end; ++chan) {
+            const float phase =
+                phase_offset - phase_index * wavenumbers_ptr[chan];
+            const std::complex<float> phasor{std::cosf(phase),
+                                             std::sinf(phase)};
 
-          for (int pol = 0; pol < nr_correlations_in; ++pol) {
-            const long pol_out = pol % nr_correlations_out;
-            const long vindex =
-                (linear * n_channels_total + chan) * nr_correlations_in + pol;
-            pixels[pol_out] += visibilities[vindex] * phasor;
+            for (int pol = 0; pol < nr_correlations_in_i; ++pol) {
+              const int pol_out = pol % nr_correlations_out_i;
+              const long vindex =
+                  (static_cast<long>(linear) * n_channels_total + chan) *
+                      nr_correlations_in_i +
+                  pol;
+              pixels[pol_out] += vis_ptr[vindex] * phasor;
+            }
           }
         }
-      }
 
-      const float sph = taper[y * subgrid_size + x];
-      const long x_dst =
-          (static_cast<long>(x) + static_cast<long>(half_subgrid)) %
-          subgrid_size;
-      const long y_dst =
-          (static_cast<long>(y) + static_cast<long>(half_subgrid)) %
-          subgrid_size;
+        const float sph = taper_ptr[y * subgrid_size_i + x];
+        const int x_dst = static_cast<int>((x + half_subgrid)) % subgrid_size_i;
+        const int y_dst = static_cast<int>((y + half_subgrid)) % subgrid_size_i;
 
-      for (int pol = 0; pol < nr_correlations_out; ++pol) {
-        subgrid[(static_cast<long>(pol) * subgrid_size + y_dst) * subgrid_size +
-                x_dst] = pixels[pol] * sph;
+        for (int pol = 0; pol < nr_correlations_out_i; ++pol) {
+          subgrids_ptr[(static_cast<long>(s) * nr_correlations_out_i + pol) *
+                           subgrid_size_i * subgrid_size_i +
+                       static_cast<long>(y_dst) * subgrid_size_i + x_dst] =
+              pixels[pol] * sph;
+        }
       }
     }
   }
+#endif
 }
 
 void visibilities_to_subgrid(
@@ -474,24 +527,6 @@ void visibilities_to_subgrid(
 
   const float half_subgrid = subgrid_size / 2.0f;
   const float image_scale = image_size / subgrid_size;
-
-  // Dispatch to the offloaded image-formation kernel when it is compiled in
-  // (IDG_GPU_BACKEND=omp|acc) and not disabled via IDG_GPU_OFFLOAD=0 at run
-  // time. The CPU path below stays as the reference; both run in this binary.
-#if defined(IDG_GPU_TARGET_OMP) || defined(IDG_GPU_TARGET_ACC)
-  if (idg_offload_enabled()) {
-    visibilities_to_subgrid_gpu(
-        static_cast<int>(subgrid_size), static_cast<int>(nr_correlations_in),
-        static_cast<int>(nr_correlations_out),
-        static_cast<int>(visibilities.shape()[0]),
-        static_cast<int>(visibilities.shape()[1]),
-        static_cast<int>(visibilities.shape()[2]), bl, offset, nr_timesteps,
-        channel_begin, channel_end, u_offset, v_offset, w_offset, image_size,
-        wavenumbers.data(), uvw.data(), visibilities.data(), taper.data(),
-        subgrid.data());
-    return;
-  }
-#endif
 
   for (size_t y = 0; y < subgrid_size; ++y) {
     for (size_t x = 0; x < subgrid_size; ++x) {

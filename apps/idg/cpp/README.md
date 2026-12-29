@@ -16,7 +16,7 @@ Your executable will be `build/src/main[.exe]`.
 
 ## GPU Offloading
 
-The `visibilities_to_subgrid` gridding kernel can be offloaded to a GPU with OpenMP target offloading (`-DIDG_GPU_BACKEND=omp`) or OpenACC (`=acc`), selected at configure time. The pragma lives in `src/kernels.cpp` and the resident visibility data region in `src/IDG.cpp`. The CPU path (`=off`, the default) is unchanged. The large visibility array is mapped once for the whole subgrid pass and reused across all launches. The CMake backend flags target NVHPC `nvc++`; see the [GPU offloading documentation](../../../docs/general/technologies/gpu-offloading.md) for the design decisions and findings behind these flags.
+The gridding kernel can be offloaded to a GPU with OpenMP target offloading (`-DIDG_GPU_BACKEND=omp`) or OpenACC (`=acc`), selected at configure time. The batched offload kernel lives in `src/kernels.cpp` and the host-side dispatch in `src/IDG.cpp`. All subgrids are gridded in one target region with the input arrays mapped once for the whole pass, so there are no per-subgrid copies or launches. The CPU path (`=off`, the default) is unchanged. The CMake backend flags target NVHPC `nvc++`; see the [GPU offloading documentation](../../../docs/general/technologies/gpu-offloading.md) for the design decisions and findings behind these flags.
 
 Build the host reference with plain `build`, then configure GPU builds in separate directories such as `build-omp` and `build-acc`.
 
@@ -43,7 +43,7 @@ cmake --build build-acc
 ```
 
 - `-DIDG_GPU_ARCHITECTURES` defaults to `70;80;86;89;120`, one multi-arch fatbin that runs natively on the NVIDIA RTX 4000 Ada Generation (`sm_89`) and RTX PRO 4000 Blackwell (`sm_120`) as well as the older capabilities in the list. Narrow to fewer entries only when the target machine is known, because a single-arch binary crashes on a different card.
-- The build uses `-gpu=...,mem:separate` without `pinnedalloc` and adds `-Mnovect`; both are required for correct results with NVHPC on this kernel.
+- The build uses `-gpu=...,mem:separate:pinnedalloc` and adds `-Mnovect`; `-Mnovect` is required for correct results with NVHPC on this kernel, and `pinnedalloc` keeps the single batched host-to-device transfer off the pageable path.
 - `OMP_TARGET_OFFLOAD=mandatory ./build-omp/src/main ...` makes host fallback fail loudly, to confirm real offload. Select a GPU with `CUDA_VISIBLE_DEVICES` when several cards are installed.
 
 ### AMD (ROCm clang)
