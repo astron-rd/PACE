@@ -5,8 +5,8 @@ C++ port of the all-sky image-formation app in the python package `all_sky_numba
 Build the host-only version:
 
 ```sh
-cmake -S . -B build-off -DCMAKE_BUILD_TYPE=Release
-cmake --build build-off
+cmake -S . -B build-ref -DCMAKE_BUILD_TYPE=Release
+cmake --build build-ref
 ```
 
 ## GPU Offloading
@@ -15,7 +15,9 @@ The `sky_image_formation` kernel can be offloaded to a GPU with OpenMP target ta
 
 ### NVIDIA (NVHPC)
 
-Build with the NVHPC `nvc++` compiler and set the backend and GPU architectures:
+Build with the NVHPC `nvc++` compiler and set the backend and GPU architectures.
+
+For OpenMP target offloading:
 
 ```sh
 cmake -S . -B build-omp -DCMAKE_BUILD_TYPE=Release \
@@ -24,8 +26,16 @@ cmake -S . -B build-omp -DCMAKE_BUILD_TYPE=Release \
 cmake --build build-omp
 ```
 
+For OpenACC:
+
+```sh
+cmake -S . -B build-acc -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_CXX_COMPILER=/path/to/nvc++ \
+      -DALL_SKY_GPU_BACKEND=acc -DALL_SKY_GPU_ARCHITECTURES="89;120"
+cmake --build build-acc
+```
+
 - `-DALL_SKY_GPU_ARCHITECTURES` defaults to `89;120` in CMAKE_CUDA_ARCHITECTURES style, one multi-arch fatbin that runs natively on the NVIDIA RTX 4000 Ada Generation (`sm_89`) and RTX PRO 4000 Blackwell (`sm_120`). Narrow to fewer entries only when the target machine is known, because a single-arch binary crashes on the other card.
-- `-DALL_SKY_GPU_BACKEND=acc` selects the OpenACC path (`-acc`).
 - `OMP_TARGET_OFFLOAD=mandatory ./build-omp/allsky ...` makes host fallback fail loudly, to confirm real offload. Select a GPU with `CUDA_VISIBLE_DEVICES` when several cards are installed.
 
 ### AMD (ROCm clang)
@@ -61,8 +71,9 @@ This writes `allsky_input.bin` and, when a reference is given, `allsky_reference
 The binary runs the kernel twice (once on the host with `sky_image_formation_cpu` and once with the backend-selected `sky_image_formation`) and reports the maximum absolute difference, which must be within float precision. Pass `--ref` to also compare the host image against a stored reference, masked to just inside the unit circle like `tests/verify.py` uses; the stored reference grid must match the requested npix, otherwise the binary rejects it:
 
 ```sh
-./build-off/allsky --input allsky_input.bin --ref allsky_reference.bin
+./build-ref/allsky --input allsky_input.bin --ref allsky_reference.bin
 ./build-omp/allsky --input allsky_input.bin --ref allsky_reference.bin
+./build-acc/allsky --input allsky_input.bin --ref allsky_reference.bin
 ```
 
 The reference check reports the relative masked difference (l2 + m2 < 0.99) against rtol 1e-4, the same tolerance `tests/verify.py` applies. Offloaded runs on the Ada, Blackwell and R9700 GPUs were verified against the CPU reference within the float-precision check.
@@ -72,7 +83,7 @@ The reference check reports the relative masked difference (l2 + m2 < 0.99) agai
 Pass `--json <file>` to write the run's measurements as JSON. The file contains only the run's `parameters` and `timings` (seconds per phase: `input`, `preprocessing`, `execution`). The `execution` timing covers only the backend-selected `sky_image_formation` call; the CPU reference call used for validation is untimed. On GPU builds a warm-up offload is run before timing so the first-launch/JIT setup is excluded. Wrap and validate the JSON with the benchmark record tool, which adds the version, timestamp, application, language, framework, commit and hardware metadata:
 
 ```sh
-./build-off/allsky --input allsky_input.bin --npix-l 256 --npix-m 256 \
+./build-ref/allsky --input allsky_input.bin --npix-l 256 --npix-m 256 \
     --json measurements.json
 uv run --project bench record measurements.json \
     --application all-sky --language cpp --framework openmp \
