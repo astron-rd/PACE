@@ -1,0 +1,38 @@
+{
+  "version": "1.0.0",
+  "timestamp": "2026-12-29T14:58:52.337365Z",
+  "application": "dedisp",
+  "language": "rust",
+  "commit": "0983c423",
+  "hardware": {
+    "cpu": {
+      "model": "AMD EPYC 9555P 64-Core Processor",
+      "threads": 16
+    },
+    "memory": {
+      "gib": 576,
+      "mts": 4800
+    }
+  },
+  "parameters": {
+    "duration": 30.0,
+    "sampling_period": 0.00025,
+    "max_frequency": 1584.0,
+    "bandwidth": 100.0,
+    "channel_count": 1024,
+    "dm_start": 2.0,
+    "dm_end": 100.0,
+    "pulse_width": 4.0,
+    "tolerance": 1.25
+  },
+  "timings": {
+    "transpose_data": 0.060485218,
+    "generate_spin_frequency_table": 0.00006226,
+    "read_input": 0.005844311,
+    "fft_complex_to_real": 0.00417585,
+    "create_fddplan": 2.25e-6,
+    "fft_real_to_complex": 0.20724379,
+    "generate_dm_list": 1.36e-6,
+    "dedisperse": 1.7281632
+  }
+}
