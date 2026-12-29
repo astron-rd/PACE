@@ -42,10 +42,9 @@ std::vector<char> read_binary(const std::string &path) {
 // version, timestamp, application, language, framework, commit and hardware and
 // validating the shape happens in `bench record`, so this only emits the two
 // fields the record tool expects.
-void write_measurements(const std::string &path,
-                        const std::size_t nant, const std::size_t npix_l,
-                        const std::size_t npix_m, const std::size_t n_pixels,
-                        const double freq,
+void write_measurements(const std::string &path, const std::size_t nant,
+                        const std::size_t npix_l, const std::size_t npix_m,
+                        const std::size_t n_pixels, const double freq,
                         const double input_s, const double setup_s,
                         const double execution_s) {
   FILE *out = std::fopen(path.c_str(), "w");
@@ -54,22 +53,22 @@ void write_measurements(const std::string &path,
     std::exit(1);
   }
   std::fprintf(out,
-              "{\n"
-              "  \"parameters\": {\n"
-              "    \"nant\": %zu,\n"
-              "    \"npix_l\": %zu,\n"
-              "    \"npix_m\": %zu,\n"
-              "    \"n_pixels\": %zu,\n"
-              "    \"freq\": %.6g\n"
-              "  },\n"
-              "  \"timings\": {\n"
-              "    \"input\": %.6f,\n"
-              "    \"preprocessing\": %.6f,\n"
-              "    \"execution\": %.6f\n"
-              "  }\n"
-              "}\n",
-              nant, npix_l, npix_m, n_pixels, freq, input_s, setup_s,
-              execution_s);
+               "{\n"
+               "  \"parameters\": {\n"
+               "    \"nant\": %zu,\n"
+               "    \"npix_l\": %zu,\n"
+               "    \"npix_m\": %zu,\n"
+               "    \"n_pixels\": %zu,\n"
+               "    \"freq\": %.6g\n"
+               "  },\n"
+               "  \"timings\": {\n"
+               "    \"input\": %.6f,\n"
+               "    \"preprocessing\": %.6f,\n"
+               "    \"execution\": %.6f\n"
+               "  }\n"
+               "}\n",
+               nant, npix_l, npix_m, n_pixels, freq, input_s, setup_s,
+               execution_s);
   std::fclose(out);
 }
 
@@ -166,8 +165,8 @@ int main(int argc, char **argv) {
       std::chrono::duration<double>(Clock::now() - t_exec_start).count();
 
   if (!json_path.empty()) {
-    write_measurements(json_path, nant, npix_l, npix_m, n_pixels, freq,
-                       input_s, setup_s, execution_s);
+    write_measurements(json_path, nant, npix_l, npix_m, n_pixels, freq, input_s,
+                       setup_s, execution_s);
   }
 
   if (std::find(argv, argv + argc, std::string("--dump-cpu")) != argv + argc) {

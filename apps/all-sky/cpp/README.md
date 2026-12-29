@@ -54,4 +54,3 @@ uv run --project bench record measurements.json \
     --application all-sky --language cpp --framework openmp \
     --commit "$(git rev-parse --short=8 HEAD)"
 ```
-
