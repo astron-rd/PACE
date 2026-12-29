@@ -129,6 +129,13 @@ The main point for PACE is therefore not to redesign the algorithm, but to
 isolate the all-sky imaging computation as a reference workload for comparing
 programming languages and parallelisation or acceleration strategies.
 
+PACE includes Python implementations using numba and JAX under
+`apps/all-sky/python`, and a C++ reference implementation under
+`apps/all-sky/cpp`. The C++ app keeps a double-precision host kernel as the
+reference and has optional OpenMP target and OpenACC GPU offload backends; see
+`apps/all-sky/cpp/README.md` for build instructions and measured results on
+NVIDIA Ada/Blackwell and AMD R9700 GPUs.
+
 ## References
 
 - ASTRON LOFTY repository. https://git.astron.nl/bassa/lofty
