@@ -10,12 +10,12 @@ namespace {
 
 constexpr double kSpeedOfLight = 299792458.0;
 
-// Loop body shared by both the host reference and the offloaded paths: the
-// per-pixel mean over the nant*nant antenna pairs. The reduction is serial per
-// pixel so the loop body has no shared scratch state and the parallel loops
-// (OpenMP threads, OpenMP target teams, or OpenACC) only split the pixel index
-// space. The host reference keeps this double-precision math as its own exact
-// ground truth.
+// Host reference loop body: the per-pixel mean over the nant*nant antenna
+// pairs. The reduction is serial per pixel so the loop body has no shared
+// scratch state and the parallel loops (OpenMP threads, OpenMP target teams,
+// or OpenACC) only split the pixel index space. The host reference keeps this
+// double-precision math as its own exact ground truth; the offloaded paths use
+// ALL_SKY_IMAGE_LOOP_BODY_DEVICE below.
 #define ALL_SKY_IMAGE_LOOP_BODY                                                \
   for (std::size_t z = 0; z < n_pixels; ++z) {                                 \
     double acc = 0.0;                                                          \

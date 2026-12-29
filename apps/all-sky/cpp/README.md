@@ -2,11 +2,13 @@
 
 C++ port of the all-sky image-formation app in the python package `all_sky_numba.py`
 and `all_sky_jax.py`. The image-formation kernel in `src/kernels.cpp` sums each
-sky pixel's visibility contribution over every antenna pair; the default host
-loop is kept unchanged, and the same loop body is sent to the GPU under either
-an OpenMP target or OpenACC backend, selected at configure time the same way the
-dedisp app selects theirs. The host loop is parallelised with OpenMP threads
-over pixels when `ALL_SKY_USE_OPENMP` is enabled.
+sky pixel's visibility contribution over every antenna pair. The host reference
+keeps double-precision phase and cosine math, while the GPU offload paths
+evaluate those in single precision and still accumulate each pixel in double.
+The offloaded kernel runs under either an OpenMP target or OpenACC backend,
+selected at configure time the same way the dedisp app selects theirs. The host
+loop is parallelised with OpenMP threads over pixels when `ALL_SKY_USE_OPENMP`
+is enabled.
 
 Build the host-only version:
 
@@ -43,7 +45,7 @@ This writes `allsky_input.bin` and, when a reference is given,
 
 ## Compare host vs offloaded output
 
-The binary runs the same kernel body twice — once on the host with
+The binary runs the kernel twice — once on the host with
 `sky_image_formation_cpu` and once with the backend-selected
 `sky_image_formation` — and reports the maximum absolute difference, which must
 be within float precision. Pass `--ref` to also compare the host image against a
