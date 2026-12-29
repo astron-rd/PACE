@@ -97,6 +97,16 @@ repos:
             language: system
             pass_filenames: false
             always_run: true
+          - id: benchmark-all-sky-python
+            name: benchmark-all-sky-python
+            stages: [manual]
+            entry: >-
+                bash -c 'uv run --locked --project apps/all-sky/python all-sky apps/all-sky/python/tests/data/data.h5 --json measurements.json &&
+                uv run --locked --project bench record measurements.json
+                --application all-sky --language python --framework numba --commit "$GITHUB_SHA"'
+            language: system
+            pass_filenames: false
+            always_run: true
           - id: benchmark-idg-rust
             name: benchmark-idg-rust
             stages: [manual]
