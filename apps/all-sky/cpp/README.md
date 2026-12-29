@@ -58,7 +58,7 @@ This writes `allsky_input.bin` and, when a reference is given, `allsky_reference
 
 ## Compare host vs offloaded output
 
-The binary runs the kernel twice — once on the host with `sky_image_formation_cpu` and once with the backend-selected `sky_image_formation` — and reports the maximum absolute difference, which must be within float precision. Pass `--ref` to also compare the host image against a stored reference, masked to just inside the unit circle like `tests/verify.py` uses; the stored reference grid must match the requested npix, otherwise the binary rejects it:
+The binary runs the kernel twice (once on the host with `sky_image_formation_cpu` and once with the backend-selected `sky_image_formation`) and reports the maximum absolute difference, which must be within float precision. Pass `--ref` to also compare the host image against a stored reference, masked to just inside the unit circle like `tests/verify.py` uses; the stored reference grid must match the requested npix, otherwise the binary rejects it:
 
 ```sh
 ./build-off/allsky --input allsky_input.bin --ref allsky_reference.bin
