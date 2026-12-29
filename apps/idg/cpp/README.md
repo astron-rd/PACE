@@ -14,6 +14,70 @@ To build this application you will need a recent C++ compiler and CMake.
 
 Your executable will be `build/src/main[.exe]`.
 
+## GPU Offloading
+
+The `visibilities_to_subgrid` gridding kernel can be offloaded to a GPU with OpenMP target offloading (`-DIDG_GPU_BACKEND=omp`) or OpenACC (`=acc`), selected at configure time. The pragma lives in `src/kernels.cpp` and the resident visibility data region in `src/IDG.cpp`. The CPU path (`=off`, the default) is unchanged. The large visibility array is mapped once for the whole subgrid pass and reused across all launches. The CMake backend flags target NVHPC `nvc++`; see the [GPU offloading documentation](../../../docs/general/technologies/gpu-offloading.md) for the design decisions and findings behind these flags.
+
+Build the host reference with plain `build`, then configure GPU builds in separate directories such as `build-omp` and `build-acc`.
+
+### NVIDIA (NVHPC)
+
+Build with the NVHPC `nvc++` compiler and set the backend and GPU architectures.
+
+For OpenMP target offloading:
+
+```sh
+cmake -S . -B build-omp -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_CXX_COMPILER=/path/to/nvc++ \
+      -DIDG_GPU_BACKEND=omp -DIDG_GPU_ARCHITECTURES="89;120"
+cmake --build build-omp
+```
+
+For OpenACC:
+
+```sh
+cmake -S . -B build-acc -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_CXX_COMPILER=/path/to/nvc++ \
+      -DIDG_GPU_BACKEND=acc -DIDG_GPU_ARCHITECTURES="89;120"
+cmake --build build-acc
+```
+
+- `-DIDG_GPU_ARCHITECTURES` defaults to `70;80;86;89;120`, one multi-arch fatbin that runs natively on the NVIDIA RTX 4000 Ada Generation (`sm_89`) and RTX PRO 4000 Blackwell (`sm_120`) as well as the older capabilities in the list. Narrow to fewer entries only when the target machine is known, because a single-arch binary crashes on a different card.
+- The build uses `-gpu=...,mem:separate` without `pinnedalloc` and adds `-Mnovect`; both are required for correct results with NVHPC on this kernel.
+- `OMP_TARGET_OFFLOAD=mandatory ./build-omp/src/main ...` makes host fallback fail loudly, to confirm real offload. Select a GPU with `CUDA_VISIBLE_DEVICES` when several cards are installed.
+
+### AMD (ROCm clang)
+
+ROCm's bundled clang compiles OpenMP target offload for the AMD Radeon AI PRO R9700. CMake's NVHPC flags are not portable, so for AMD configure a host build once to populate the fetched dependencies under `build/_deps`, then compile directly:
+
+```sh
+ROCM_ROOT=/path/to/rocm-7.14.0
+DEPS=build/_deps
+mkdir -p build-rocm
+$ROCM_ROOT/bin/amdclang++ -O3 -std=c++20 -fopenmp \
+    -fopenmp-targets=amdgcn-amd-amdhsa --offload-arch=gfx1201 \
+    -DIDG_GPU_TARGET_OMP -DXTENSOR_WRAPPERS_USE_OPENMP=1 \
+    -DH5CPP_BUILD_SHARED -DH5_BUILT_AS_DYNAMIC_LIB \
+    -DXTENSOR_FORCE_TEMPORARY_MEMORY_IN_ASSIGNMENTS \
+    -I include -I "$DEPS/cxxopts-src/include" \
+    -I "$DEPS/xtensor-wrappers-src/include" -I "$DEPS/h5cpp-src/src" \
+    -isystem "$DEPS/xtensor-src/include" -isystem "$DEPS/xtl-src/include" \
+    -isystem "$DEPS/xtensor-fftw-src/include" \
+    $(pkg-config --cflags hdf5 fftw3f fftw3) \
+    src/main.cpp src/IDG.cpp src/init.cpp src/kernels.cpp src/util.cpp \
+    "$DEPS/h5cpp-build/lib/libh5cpp.so" \
+    $(pkg-config --libs hdf5 fftw3f fftw3) \
+    -o build-rocm/main
+LD_LIBRARY_PATH=$ROCM_ROOT/core-7.14/lib/llvm/lib:$ROCM_ROOT/lib:$DEPS/h5cpp-build/lib:${LD_LIBRARY_PATH:-} \
+    OMP_TARGET_OFFLOAD=mandatory ./build-rocm/main ...
+```
+
+The same source offloads correctly on both vendors. `--offload-arch=gfx1201` is the runtime-visible architecture the R9700 reports. OpenACC is supported through NVHPC on NVIDIA GPUs only; ROCm provides the OpenMP target path on AMD. A host build still needs to be reachable through `pkg-config` for HDF5 and FFTW as described under Building.
+
+### Verify host vs offloaded output
+
+Run the host reference binary and the offloaded binary on the same `input.h5`, each in a separate working directory, and compare the `grid` dataset in the resulting `output.h5` files; the offloaded result must agree with the CPU reference to float precision. In an offload build, set `IDG_GPU_OFFLOAD=0` to force the in-binary CPU path when checking the offload dispatch and data residency in the same executable.
+
 ## Usage
 
 To load an input file and grid an image, just run `main`. This will load input from `input.h5` in the current working directory. This path can be customized with the `--input_path` flag.

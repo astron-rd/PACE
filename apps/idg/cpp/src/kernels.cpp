@@ -350,8 +350,8 @@ float compute_n(float l, float m) {
 // Run-time switch that lets a single binary execute either the offloaded
 // image-formation kernel or the CPU reference path, so their outputs can be
 // compared within float precision in the same executable. Only compiled when an
-// offload backend is enabled (IDG_GPU_BACKEND=omp|acc). Defaults to offload;
-// set IDG_GPU_OFFLOAD=0 (or anything but unset) to force the host loop.
+// offload backend is enabled (IDG_GPU_BACKEND=omp|acc). Defaults to enabled;
+// set IDG_GPU_OFFLOAD=0 to force the host loop.
 static bool idg_offload_enabled() {
   static const bool enabled = [] {
     const char *env = std::getenv("IDG_GPU_OFFLOAD");
@@ -367,9 +367,7 @@ static bool idg_offload_enabled() {
 // (y, x) pixel of the subgrid for the subgrid selected by the caller. The loop
 // body carries no shared scratch state, and the phase phasor is computed inline
 // with the real/imag part of exp(i*phase) (cos/sin) instead of
-// exp(std::complex<float>) so it lowers to device code unchanged. The buffers
-// use the separate memory model (-gpu=...,mem:separate), i.e. no
-// unified/managed memory; see CMakeLists.txt for why pinnedalloc is omitted.
+// exp(std::complex<float>) so it lowers to device code unchanged.
 void visibilities_to_subgrid_gpu(
     int subgrid_size, int nr_correlations_in, int nr_correlations_out,
     int n_baselines_total, int n_timesteps_total, int n_channels_total, int bl,
@@ -480,21 +478,7 @@ void visibilities_to_subgrid(
   // Dispatch to the offloaded image-formation kernel when it is compiled in
   // (IDG_GPU_BACKEND=omp|acc) and not disabled via IDG_GPU_OFFLOAD=0 at run
   // time. The CPU path below stays as the reference; both run in this binary.
-#ifdef IDG_GPU_TARGET_OMP
-  if (idg_offload_enabled()) {
-    visibilities_to_subgrid_gpu(
-        static_cast<int>(subgrid_size), static_cast<int>(nr_correlations_in),
-        static_cast<int>(nr_correlations_out),
-        static_cast<int>(visibilities.shape()[0]),
-        static_cast<int>(visibilities.shape()[1]),
-        static_cast<int>(visibilities.shape()[2]), bl, offset, nr_timesteps,
-        channel_begin, channel_end, u_offset, v_offset, w_offset, image_size,
-        wavenumbers.data(), uvw.data(), visibilities.data(), taper.data(),
-        subgrid.data());
-    return;
-  }
-#endif
-#ifdef IDG_GPU_TARGET_ACC
+#if defined(IDG_GPU_TARGET_OMP) || defined(IDG_GPU_TARGET_ACC)
   if (idg_offload_enabled()) {
     visibilities_to_subgrid_gpu(
         static_cast<int>(subgrid_size), static_cast<int>(nr_correlations_in),

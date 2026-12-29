@@ -35,20 +35,17 @@ void Gridder::grid_onto_subgrids(
     xt::view(subgrids, s, xt::all(), xt::all(), xt::all()) = subgrid;
   };
 
-  // The outer subgrid loop stays serial when the OpenMP GPU backend is active:
-  // a host parallel-for here would nest a target region (each subgrid's
-  // offloaded pixel loop) inside another, which is not a valid offload shape.
-  // All other configurations keep the original dynamic CPU schedule.
+  // The outer subgrid loop stays serial when an offload backend is active: a
+  // host parallel-for here would nest a target region (each subgrid's offloaded
+  // pixel loop) inside another. All other configurations keep the original
+  // dynamic CPU schedule.
 #if defined(IDG_GPU_TARGET_OMP) || defined(IDG_GPU_TARGET_ACC)
   // Keep the large visibility array resident on the device for the whole pass
   // by opening a data region that maps it once, with the per-subgrid kernel
   // reusing that mapping (OMP: target data map(to); ACC: acc data copyin with
   // the kernel's present clause). The small read-only inputs (wavenumbers,
-  // taper, uvw) stay per-call-mapped, which avoids NVHPC's present-table
-  // overlap checks across adjacent arrays. Without the resident array every
-  // one of the ~nr_subgrids kernel launches re-maps the full visibility array,
-  // so the data-motion traffic scaled with nr_subgrids instead of once
-  // (dominating the old runtime).
+  // taper, uvw) stay per-call-mapped to avoid present-table collisions across
+  // adjacent arrays.
   {
     const std::size_t n_bl = visibilities.shape()[0];
     const std::size_t n_ts = visibilities.shape()[1];
