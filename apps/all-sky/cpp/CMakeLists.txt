@@ -41,9 +41,9 @@ elseif(NOT ALL_SKY_GPU_BACKEND STREQUAL "off")
   message(FATAL_ERROR "ALL_SKY_GPU_BACKEND must be off, omp or acc")
 endif()
 
-# GPU compute capabilities for -gpu=: numeric capabilities (e.g. 89), or one
-# of native, all, all-major. The default produces one fatbin for Ada (sm_89)
-# and Blackwell (sm_120).
+# GPU compute capabilities for -gpu=: numeric capabilities (e.g. 89), or one of
+# native, all, all-major. The default produces one fatbin for Ada (sm_89) and
+# Blackwell (sm_120).
 set(ALL_SKY_GPU_ARCHITECTURES
     "89;120"
     CACHE STRING "GPU compute capabilities, e.g. 89;120 or native")
@@ -64,7 +64,7 @@ if(ALL_SKY_GPU_OFFLOAD_FLAG)
   endif()
   list(JOIN ALL_SKY_GPU_TARGETS "," ALL_SKY_GPU_TARGETS)
   set(ALL_SKY_GPU_FLAGS ${ALL_SKY_GPU_OFFLOAD_FLAG}
-      "-gpu=${ALL_SKY_GPU_TARGETS},mem:separate:pinnedalloc")
+                        "-gpu=${ALL_SKY_GPU_TARGETS},mem:separate:pinnedalloc")
   add_compile_options(${ALL_SKY_GPU_FLAGS})
   add_link_options(${ALL_SKY_GPU_FLAGS})
 endif()
