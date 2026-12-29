@@ -279,6 +279,55 @@ The same OpenMP target source compiles and runs on NVIDIA with NVHPC (OpenMP and
 
 Any concrete numbers for the all-sky port also belong with the benchmark specification work; the qualitative effects are what transfer to other apps.
 
+## Lessons from the image-domain gridding port
+
+The PACE IDG gridding kernel was offloaded to both frameworks in `apps/idg/cpp`. The gridding loop lives in `apps/idg/cpp/src/kernels.cpp` and the per-subgrid data region in `apps/idg/cpp/src/IDG.cpp`.
+
+### Only the dominant stage needs offloading
+
+Time the whole pipeline before deciding what to offload. In the IDG app the gridder launch loop dominates so completely that every other stage combined (subgrid FFT, the drip into the grid, and the final full-grid transform) is negligible. Offloading those smaller stages buys nothing measurable; the gridder is the only offload target.
+
+### Keep the big array resident across launches
+
+The natural port launches one target region per subgrid. If each launch maps the full input visibility array in its data clause, the runtime re-copies the whole array on every launch and the offload can run slower than the CPU reference. Keep the big array resident for the whole pass and mark it as already present in the per-subgrid kernel.
+
+With OpenMP, open a `target data map(to:)` region around the outer subgrid loop and use `is_device_ptr` in the per-subgrid kernel instead of mapping the array again:
+
+```cpp
+const std::complex<float> *vis = visibilities.data();
+#pragma omp target data map(to : vis[0 : n])
+  for (size_t s = 0; s < nr_subgrids; ++s) grid_one_subgrid(s);
+```
+
+OpenACC needs the same treatment: wrap the outer subgrid loop in `acc data copyin(...)` and reference the array with `present(...)` in the kernel instead of `copyin(...)` on every launch. With the array resident, the data motion scales once per pass rather than once per subgrid.
+
+### Map xt::xarray through its data pointer
+
+An `xt::xarray` is not a plain C array. Writing the map clause against the xarray itself makes NVHPC size the mapped region wrongly, to an extent that can exceed device memory. Hand the compiler the contiguous storage pointer instead and size the section from the product of the shape dimensions:
+
+```cpp
+const std::complex<float> *vis = visibilities.data();
+#pragma omp target data map(to : vis[0 : n_bl * n_ts * n_ch * n_pol])
+```
+
+### Do not map every input in one data region
+
+Mapping several distinct read-only inputs in a single outer `target data` region trips NVHPC's present-table checks: arrays that happen to sit adjacent in host memory are reported as partially present on the device. Keep only the large array that is reused across launches resident; let the small read-only inputs (wavenumbers, taper, uvw) stay per-call-mapped. That avoids the collision and still captures the win.
+
+### Verify the offload actually ran before trusting a result
+
+The same build without the offload flag compiles the kernel to a silent CPU loop. Run with `OMP_TARGET_OFFLOAD=mandatory` so host fallback fails loudly, check the device image in the binary, and compare the result against a CPU reference. The app also keeps the CPU path in the same binary: set `IDG_GPU_OFFLOAD=0` to force it at run time.
+
+### NVHPC auto-vectorization mis-compiles the complex accumulation loop
+
+When the IDG port produced an image that had the right shape but attenuated the point-spread peak, the cause was not the offload runtime. Bisecting compiler flags in a host-only build showed that g++ at `-O3` was correct, NVHPC `nvc++` at `-O1` was correct, and NVHPC at `-O2`/`-O3` was wrong, both on the host and on the device. At its default optimisation level NVHPC vectorizes the complex pixel accumulation loop in `kernels.cpp` and the generated code no longer sums the same terms. Adding `-Mnovect` makes the NVHPC output agree with the g++ CPU reference to float precision.
+
+The IDG CMake configuration therefore adds `-Mnovect` alongside the NVHPC offload flags for both OpenMP and OpenACC. Keep a fix like this conditional on the compiler that needs it when a build supports multiple compilers.
+
+### Trouble-shooting recap
+
+Two compiler-level traps cost time here. NVHPC rejects the Spack libstdc++ C++20 headers unless given `--gcc-toolchain=/usr/bin/g++`. NVHPC's `pinnedalloc` sub-flag also corrupted host allocations used by the in-process FFTW stage of the CPU reference, producing NaNs. The IDG offload build therefore uses `-gpu=...,mem:separate` without `pinnedalloc`.
+
 ## Recommendation
 
 - Use **NVHPC (`nvc++`)** as the default GPU offload compiler. It is the only
