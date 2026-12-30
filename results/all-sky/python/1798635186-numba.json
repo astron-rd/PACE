@@ -1,0 +1,30 @@
+{
+  "version": "1.0.0",
+  "timestamp": "2026-12-30T12:53:06.702105Z",
+  "application": "all-sky",
+  "language": "python",
+  "framework": "numba",
+  "commit": "c2986d12",
+  "hardware": {
+    "cpu": {
+      "model": "AMD EPYC 9555P 64-Core Processor",
+      "threads": 16
+    },
+    "memory": {
+      "gib": 576,
+      "mts": 4800
+    }
+  },
+  "parameters": {
+    "backend": "numba",
+    "nant": 96,
+    "npix_l": 256,
+    "npix_m": 256,
+    "n_pixels": 51040,
+    "freq": 58593750.0
+  },
+  "timings": {
+    "input": 0.0022817050048615783,
+    "execution": 1.7668095109984279
+  }
+}
