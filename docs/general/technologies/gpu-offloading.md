@@ -299,8 +299,9 @@ An `xt::xarray` is not a plain C array. Writing a data clause against the xarray
 
 ```cpp
 const std::complex<float> *vis = visibilities.data();
-#pragma omp target map(to : vis[0 : n_bl * n_ts * n_ch * n_pol])
-  grid_all_subgrids(...);
+#pragma omp target teams distribute parallel for collapse(3)                     \
+    map(to : vis[0 : n_bl * n_ts * n_ch * n_pol])
+for (int s = 0; s < nr_subgrids; ++s) { /* ... pixel loops ... */ }
 ```
 
 Inside the target region, index those raw pointers rather than the xarray objects. The xarray objects themselves are host-side and are not mapped into the device region.
