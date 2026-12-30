@@ -10,6 +10,10 @@ To run the FDD algorithm run `fdd`, this will try to load a dynamic spectrum fro
 
 Note that these path can be customised using the `--spectrum` (input) and `--file` (output) options. Please use `-h` or `--help` to see all CLI options.
 
+Passing `--json measurements.json` additionally writes the run parameters and
+the phase timings (input, plan, execution and output, in seconds) as JSON for
+the benchmark record tool. Without the option the behaviour is unchanged.
+
 ## Build Instructions
 
 Ensure that you have `OpenMP` installed, then proceed to build the project with

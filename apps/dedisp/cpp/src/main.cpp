@@ -1,6 +1,10 @@
+#include <charconv>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <string>
 
 #include "cxxopts.hpp"
 
@@ -44,7 +48,11 @@ cxxopts::Options configure_cli_options(const char *argv[]) {
       "Filename for the HDF5 dataset containing the output of the dedispersion "
       "plan.",
       cxxopts::value<std::filesystem::path>()->default_value(kFilename))(
-      "h,help", "Print help");
+      "json",
+      "Filename for the JSON file containing the benchmark parameters and "
+      "timings of the run.",
+      cxxopts::value<std::filesystem::path>()->default_value(""))("h,help",
+                                                                  "Print help");
 
   return options;
 }
@@ -61,6 +69,69 @@ cxxopts::ParseResult parse_arguments(int argc, const char *argv[]) {
 
   return result;
 }
+
+namespace {
+
+// Shortest decimal form that round-trips, so float values print like the
+// Python implementation does, e.g. 0.00025 instead of 0.000250000012.
+std::string number_to_string(float value) {
+  char buffer[64];
+  const auto result = std::to_chars(buffer, buffer + sizeof(buffer), value);
+  return std::string(buffer, result.ptr);
+}
+
+// Write the benchmark measurements for the run: one JSON object with a
+// parameters object and a timings object (seconds per phase). Wrapping with
+// version, timestamp, application, language, framework, commit and hardware
+// and validating the shape happens in `bench record`, so this only emits the
+// two fields the record tool expects. The parameter and phase names match the
+// Python implementation so the results compare side by side.
+void write_measurements(const std::filesystem::path &path,
+                        const dedisp::ObservationInfo &observation,
+                        const dedisp::DedispersionConstraints &constraints,
+                        std::size_t dm_count, float frequency_resolution,
+                        double input_seconds, double plan_seconds,
+                        double execution_seconds, double output_seconds) {
+  FILE *out = std::fopen(path.c_str(), "w");
+  if (out == nullptr) {
+    std::cerr << "cannot open " << path << "\n";
+    std::exit(1);
+  }
+  std::fprintf(out,
+               "{\n"
+               "  \"parameters\": {\n"
+               "    \"channel_count\": %zu,\n"
+               "    \"bandwidth\": %s,\n"
+               "    \"peak_frequency\": %s,\n"
+               "    \"frequency_resolution\": %s,\n"
+               "    \"time_resolution\": %s,\n"
+               "    \"dm_start\": %s,\n"
+               "    \"dm_end\": %s,\n"
+               "    \"dm_tolerance\": %s,\n"
+               "    \"pulse_width\": %s,\n"
+               "    \"dm_count\": %zu\n"
+               "  },\n"
+               "  \"timings\": {\n"
+               "    \"input\": %.6f,\n"
+               "    \"plan\": %.6f,\n"
+               "    \"execution\": %.6f,\n"
+               "    \"output\": %.6f\n"
+               "  }\n"
+               "}\n",
+               observation.channels,
+               number_to_string(observation.bandwidth).c_str(),
+               number_to_string(observation.peak_frequency).c_str(),
+               number_to_string(frequency_resolution).c_str(),
+               number_to_string(observation.sampling_period).c_str(),
+               number_to_string(constraints.dm_start).c_str(),
+               number_to_string(constraints.dm_end).c_str(),
+               number_to_string(constraints.tolerance).c_str(),
+               number_to_string(constraints.pulse_width).c_str(), dm_count,
+               input_seconds, plan_seconds, execution_seconds, output_seconds);
+  std::fclose(out);
+}
+
+} // namespace
 
 template <typename T>
 xt::xarray<T> load_dataset_to_xtensor(hdf5::node::Dataset &dataset) {
@@ -84,6 +155,7 @@ int main(int argc, const char *argv[]) {
   auto plan_timer = std::make_unique<dedisp::benchmark::Timer>();
   auto prep_timer = std::make_unique<dedisp::benchmark::Timer>();
   auto exec_timer = std::make_unique<dedisp::benchmark::Timer>();
+  auto output_timer = std::make_unique<dedisp::benchmark::Timer>();
 
   std::cout << "Reading input from HDF5..." << std::endl;
   input_timer->start();
@@ -140,6 +212,11 @@ int main(int argc, const char *argv[]) {
             << std::endl;
 
   std::cout << "Execute FDD Plan..." << std::endl;
+#if defined(DEDISP_GPU_TARGET_OMP) || defined(DEDISP_GPU_TARGET_ACC)
+  // Warm up the offload runtime before timing so first-launch/JIT setup is not
+  // included in the reported execution time.
+  fdd_plan.execute(input);
+#endif
   exec_timer->start();
   xt::xarray<float> output = fdd_plan.execute(input);
   exec_timer->pause();
@@ -203,6 +280,7 @@ int main(int argc, const char *argv[]) {
   std::cout << "\nFound " << n_candidates << " DM candidates.\n" << std::endl;
 #endif
 
+  output_timer->start();
   {
     using namespace hdf5;
 
@@ -241,5 +319,18 @@ int main(int argc, const char *argv[]) {
 
       signal_dataset.write(*dm_table.data(), datatype, dataspace);
     }
+  }
+  output_timer->pause();
+
+  const std::filesystem::path json_path =
+      cli_options["json"].as<std::filesystem::path>();
+  if (!json_path.empty()) {
+    // The Python implementation times the plan construction and the DM list
+    // generation as one plan phase, so the C++ plan and prep timers are added
+    // up here to keep the phases comparable.
+    write_measurements(json_path, observation, constraints, fdd_plan.dm_count(),
+                       frequency_resolution, input_timer->duration(),
+                       plan_timer->duration() + prep_timer->duration(),
+                       exec_timer->duration(), output_timer->duration());
   }
 }
