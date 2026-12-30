@@ -79,8 +79,7 @@ void Gridder::add_subgrids_to_grid(
   const size_t nr_subgrids = subgrids.shape()[0];
   const size_t subgrid_size = subgrids.shape()[2];
 
-  xt::xarray<std::complex<float>> phasor =
-      compute_phasor(static_cast<int>(subgrid_size));
+  xt::xarray<std::complex<float>> phasor = compute_phasor(subgrid_size);
 
   for (size_t s = 0; s < nr_subgrids; ++s) {
     add_subgrid_to_grid(s, metadata, subgrids, grid, phasor, nr_correlations,
