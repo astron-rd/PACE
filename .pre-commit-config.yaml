@@ -118,6 +118,21 @@ repos:
             language: system
             pass_filenames: false
             always_run: true
+          - id: benchmark-dedisp-cpp
+            name: benchmark-dedisp-cpp
+            stages: [manual]
+            entry: >-
+                bash -c 'module load spack hdf5 fftw &&
+                export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.version GIT_CONFIG_VALUE_0=HTTP/1.1 &&
+                cmake -S apps/dedisp/cpp -B build-dedisp-cpp -DCMAKE_BUILD_TYPE=Release &&
+                cmake --build build-dedisp-cpp &&
+                uv run --locked --project apps/dedisp/python fdd-sim signal.h5 &&
+                ./build-dedisp-cpp/fdd --spectrum signal.h5 --json measurements.json &&
+                uv run --locked --project bench record measurements.json
+                --application dedisp --language cpp --framework openmp --commit "$GITHUB_SHA"'
+            language: system
+            pass_filenames: false
+            always_run: true
           - id: benchmark-all-sky-cpp
             name: benchmark-all-sky-cpp
             stages: [manual]
