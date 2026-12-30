@@ -181,7 +181,7 @@ simplifications are made with respect to full IDG:
 
 ## GPU offloading
 
-The gridding kernel in the C++ reference (`apps/idg/cpp`) has optional OpenMP target and OpenACC GPU offload backends. Only the dominant gridding stage is offloaded; the rest of the pipeline is negligible in comparison, and the visibility array stays resident on the device across all subgrid launches. OpenMP target offloads to both NVIDIA and AMD GPUs; OpenACC is supported through NVHPC on NVIDIA GPUs only. The offload findings and pitfalls live in the [GPU offloading for C++](../general/technologies/gpu-offloading.md) page.
+The gridding kernel in the C++ reference (`apps/idg/cpp`) has optional OpenMP target and OpenACC GPU offload backends. Only the dominant gridding stage is offloaded; the rest of the pipeline is negligible in comparison. All subgrids are gridded in one batched target region with the input arrays mapped once, rather than one launch per subgrid. OpenMP target offloads to both NVIDIA and AMD GPUs; OpenACC is supported through NVHPC on NVIDIA GPUs only. The offload findings and pitfalls live in the [GPU offloading for C++](../general/technologies/gpu-offloading.md) page.
 
 ## References
 

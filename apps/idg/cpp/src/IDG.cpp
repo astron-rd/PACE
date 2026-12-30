@@ -35,40 +35,17 @@ void Gridder::grid_onto_subgrids(
     xt::view(subgrids, s, xt::all(), xt::all(), xt::all()) = subgrid;
   };
 
-  // The outer subgrid loop stays serial when an offload backend is active: a
-  // host parallel-for here would nest a target region (each subgrid's offloaded
-  // pixel loop) inside another. All other configurations keep the original
-  // dynamic CPU schedule.
-#if defined(IDG_GPU_TARGET_OMP) || defined(IDG_GPU_TARGET_ACC)
-  // Keep the large visibility array resident on the device for the whole pass
-  // by opening a data region that maps it once, with the per-subgrid kernel
-  // reusing that mapping (OMP: target data map(to); ACC: acc data copyin with
-  // the kernel's present clause). The small read-only inputs (wavenumbers,
-  // taper, uvw) stay per-call-mapped to avoid present-table collisions across
-  // adjacent arrays.
-  {
-    const std::size_t n_bl = visibilities.shape()[0];
-    const std::size_t n_ts = visibilities.shape()[1];
-    const std::size_t n_ch = visibilities.shape()[2];
-    const std::size_t n_pol = visibilities.shape()[3];
-    const std::complex<float> *vis_device = visibilities.data();
-#if defined(IDG_GPU_TARGET_OMP)
-#pragma omp target data map(to : vis_device[0 : n_bl * n_ts * n_ch * n_pol])
-#elif defined(IDG_GPU_TARGET_ACC)
-#pragma acc data copyin(vis_device[0 : n_bl * n_ts * n_ch * n_pol])
-#endif
-    {
-      for (size_t s = 0; s < nr_subgrids; ++s) {
-        grid_one_subgrid(s);
-      }
-    }
+  if (idg_gpu_offload_enabled()) {
+    visibilities_to_subgrids_gpu(
+        metadata, w_step, static_cast<int>(grid_size), image_size, wavenumbers,
+        visibilities, uvw, taper, nr_correlations_in_, subgrid_size_, subgrids);
+    return;
   }
-#else
+
 #pragma omp parallel for schedule(dynamic)
   for (size_t s = 0; s < nr_subgrids; ++s) {
     grid_one_subgrid(s);
   }
-#endif
 }
 
 void Gridder::ifft_subgrids(xt::xarray<std::complex<float>> &subgrids) const {

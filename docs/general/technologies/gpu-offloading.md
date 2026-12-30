@@ -281,38 +281,34 @@ Any concrete numbers for the all-sky port also belong with the benchmark specifi
 
 ## Lessons from the image-domain gridding port
 
-The PACE IDG gridding kernel was offloaded to both frameworks in `apps/idg/cpp`. The gridding loop lives in `apps/idg/cpp/src/kernels.cpp` and the per-subgrid data region in `apps/idg/cpp/src/IDG.cpp`.
+The PACE IDG gridding kernel was offloaded to both frameworks in `apps/idg/cpp`. The batched offload kernel lives in `apps/idg/cpp/src/kernels.cpp` and the host-side dispatch in `apps/idg/cpp/src/IDG.cpp`.
 
 ### Only the dominant stage needs offloading
 
 Time the whole pipeline before deciding what to offload. In the IDG app the gridder launch loop dominates so completely that every other stage combined (subgrid FFT, the drip into the grid, and the final full-grid transform) is negligible. Offloading those smaller stages buys nothing measurable; the gridder is the only offload target.
 
-### Keep the big array resident across launches
+### Batch work into one target region and map the inputs once
 
-The natural port launches one target region per subgrid. If each launch maps the full input visibility array in its data clause, the runtime re-copies the whole array on every launch and the offload can run slower than the CPU reference. Keep the big array resident for the whole pass and mark it as already present in the per-subgrid kernel.
+The natural port offloads one subgrid per target region and maps the inputs in every launch. In IDG that has two compounding costs. Each subgrid launch only exposes `32 x 32` pixel tasks to the GPU, which under-utilises both NVIDIA and AMD devices and pays host/device launch and synchronisation overhead thousands of times. Worse, a data clause that maps a seemingly small read-only array can actually map the full array: `uvw` covers all baselines and timesteps, so mapping it per subgrid re-copies the same tens of megabytes on every launch while each subgrid uses only a small slice.
 
-With OpenMP, open a `target data map(to:)` region around the outer subgrid loop and use `is_device_ptr` in the per-subgrid kernel instead of mapping the array again:
-
-```cpp
-const std::complex<float> *vis = visibilities.data();
-#pragma omp target data map(to : vis[0 : n])
-  for (size_t s = 0; s < nr_subgrids; ++s) grid_one_subgrid(s);
-```
-
-OpenACC needs the same treatment: wrap the outer subgrid loop in `acc data copyin(...)` and reference the array with `present(...)` in the kernel instead of `copyin(...)` on every launch. With the array resident, the data motion scales once per pass rather than once per subgrid.
+Instead, precompute per-subgrid launch parameters into a flat task table and grid every subgrid in one `target` or `acc parallel loop` with a `collapse(3)` loop over `(subgrid, y, x)`. Map each input array once for the whole batched region. That removes the repeated host-to-device traffic and per-subgrid launch overhead, and exposes every pixel task to the device at once. On the IDG inputs the batched region changed the offload from a modest speedup into a large one on NVIDIA and AMD.
 
 ### Map xt::xarray through its data pointer
 
-An `xt::xarray` is not a plain C array. Writing the map clause against the xarray itself makes NVHPC size the mapped region wrongly, to an extent that can exceed device memory. Hand the compiler the contiguous storage pointer instead and size the section from the product of the shape dimensions:
+An `xt::xarray` is not a plain C array. Writing a data clause against the xarray itself makes NVHPC size the mapped region wrongly, to an extent that can exceed device memory. Hand the compiler the contiguous storage pointer instead and size the section from the product of the shape dimensions:
 
 ```cpp
 const std::complex<float> *vis = visibilities.data();
-#pragma omp target data map(to : vis[0 : n_bl * n_ts * n_ch * n_pol])
+#pragma omp target teams distribute parallel for collapse(3)                     \
+    map(to : vis[0 : n_bl * n_ts * n_ch * n_pol])
+for (int s = 0; s < nr_subgrids; ++s) { /* ... pixel loops ... */ }
 ```
 
-### Do not map every input in one data region
+Inside the target region, index those raw pointers rather than the xarray objects. The xarray objects themselves are host-side and are not mapped into the device region.
 
-Mapping several distinct read-only inputs in a single outer `target data` region trips NVHPC's present-table checks: arrays that happen to sit adjacent in host memory are reported as partially present on the device. Keep only the large array that is reused across launches resident; let the small read-only inputs (wavenumbers, taper, uvw) stay per-call-mapped. That avoids the collision and still captures the win.
+### Map all read-only inputs together in the batched region
+
+Mapping several distinct read-only inputs in a small outer `target data` region around repeated launches can trip NVHPC's present-table checks when arrays happen to sit adjacent in host memory. With the single batched target region, map all inputs together in the one data clause; the region is entered once, each array is copied once, and there are no per-launch present-table checks.
 
 ### Verify the offload actually ran before trusting a result
 
@@ -326,7 +322,7 @@ The IDG CMake configuration therefore adds `-Mnovect` alongside the NVHPC offloa
 
 ### Trouble-shooting recap
 
-Two compiler-level traps cost time here. NVHPC rejects the Spack libstdc++ C++20 headers unless given `--gcc-toolchain=/usr/bin/g++`. NVHPC's `pinnedalloc` sub-flag also corrupted host allocations used by the in-process FFTW stage of the CPU reference, producing NaNs. The IDG offload build therefore uses `-gpu=...,mem:separate` without `pinnedalloc`.
+NVHPC rejects the Spack libstdc++ C++20 headers unless given `--gcc-toolchain=/usr/bin/g++`. During the original per-subgrid port, NVHPC's `pinnedalloc` sub-flag also corrupted host allocations used by the in-process FFTW stage, producing NaNs, so that build omitted it. With the single batched target region, `pinnedalloc` runs correctly in the IDG app and the build enables `-gpu=...,mem:separate:pinnedalloc`; if a host stage ever breaks with it, dropping `pinnedalloc` is the safe fallback.
 
 ## Recommendation
 

@@ -21,9 +21,9 @@ find_package(OpenMP)
 
 # GPU offloading backend for the gridding kernel: off | omp | acc. omp: OpenMP
 # target offloading; acc: OpenACC. Use with NVHPC nvc++ and the matching backend
-# flag; the pragma is in src/kernels.cpp. Device memory uses the separate model;
-# pinnedalloc is omitted because it corrupts host allocations used by the FFT
-# stage of the CPU reference path.
+# flag; the offloaded kernel is in src/kernels.cpp. Device memory uses the
+# separate model with pinned host allocations so the single batched transfer of
+# the input arrays does not go through pageable memory.
 set(IDG_GPU_BACKEND
     "off"
     CACHE STRING "GPU offload backend for the gridding kernel: off, omp, acc")
@@ -66,7 +66,7 @@ if(IDG_GPU_OFFLOAD_FLAG)
   # accumulation loop in kernels.cpp; g++ vectorizes the same loop correctly.
   # Applied to both backends since the loop is shared source.
   set(IDG_GPU_FLAGS ${IDG_GPU_OFFLOAD_FLAG}
-                    "-gpu=${IDG_GPU_TARGETS},mem:separate" -Mnovect)
+                    "-gpu=${IDG_GPU_TARGETS},mem:separate:pinnedalloc" -Mnovect)
   add_compile_options(${IDG_GPU_FLAGS})
   add_link_options(${IDG_GPU_FLAGS})
 endif()
