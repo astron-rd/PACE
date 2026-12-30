@@ -117,20 +117,6 @@ xt::xarray<float> evaluate_spheroidal(const xt::xarray<float> &nu) {
   return result;
 }
 
-xt::xarray<std::complex<float>> compute_phasor(size_t subgrid_size) {
-  xt::xarray<std::complex<float>> phasor =
-      xt::zeros<std::complex<float>>({subgrid_size, subgrid_size});
-
-  for (size_t y = 0; y < subgrid_size; ++y) {
-    for (size_t x = 0; x < subgrid_size; ++x) {
-      const float phase = M_PI * (x + y - subgrid_size) / subgrid_size;
-      phasor(y, x) = std::exp(std::complex<float>(0.0f, phase));
-    }
-  }
-
-  return phasor;
-}
-
 void add_subgrid_to_grid(size_t s, const xt::xarray<Metadata> &metadata,
                          const xt::xarray<std::complex<float>> &subgrids,
                          xt::xarray<std::complex<float>> &grid,
@@ -214,123 +200,18 @@ std::vector<Metadata> compute_metadata(size_t grid_size, size_t subgrid_size,
   return metadata;
 }
 
-void visibilities_to_subgrid(size_t s, const xt::xarray<Metadata> &metadata,
-                             float w_step, size_t grid_size, float image_size,
-                             const xt::xarray<float> &wavenumbers,
-                             const xt::xarray<VisibilityType> &visibilities,
-                             const xt::xarray<float> &uvw_u,
-                             const xt::xarray<float> &uvw_v,
-                             const xt::xarray<float> &uvw_w,
-                             const xt::xarray<float> &taper,
-                             size_t nr_correlations_in, size_t subgrid_size,
-                             xt::xarray<std::complex<float>> &subgrid) {
-  const Metadata &m = metadata[s];
-  const int bl = m.baseline;
-  const int offset = m.time_index;
-  const int nr_timesteps = m.nr_timesteps;
-  const int channel_begin = m.channel_begin;
-  const int channel_end = m.channel_end;
-  const int x_coordinate = m.coordinate.x;
-  const int y_coordinate = m.coordinate.y;
-  const float w_offset_in_lambda = w_step * (m.coordinate.z + 0.5f);
-
-  const size_t nr_correlations_out = (nr_correlations_in == 4) ? 4 : 1;
-
-  // Compute offsets
-  const float u_offset =
-      (x_coordinate + subgrid_size / 2.0f - grid_size / 2.0f) *
-      (2.0f * M_PI / image_size);
-  const float v_offset =
-      (y_coordinate + subgrid_size / 2.0f - grid_size / 2.0f) *
-      (2.0f * M_PI / image_size);
-  const float w_offset = 2.0f * M_PI * w_offset_in_lambda;
-
-  const int half_subgrid = subgrid_size / 2;
-  const float image_scale = image_size / subgrid_size;
-
-  for (size_t y = 0; y < subgrid_size; ++y) {
-    for (size_t x = 0; x < subgrid_size; ++x) {
-      // Compute l, m, n
-      const float l = (x + 0.5f - half_subgrid) * image_scale;
-      const float m_val = (y + 0.5f - half_subgrid) * image_scale;
-      const float tmp = l * l + m_val * m_val;
-      const float n = tmp / (1.0f + std::sqrt(1.0f - tmp));
-
-      // Initialize pixels for each correlation
-      std::vector<std::complex<float>> pixels(nr_correlations_out, 0.0f);
-
-      for (size_t time = 0; time < nr_timesteps; ++time) {
-        const size_t idx = offset + time;
-        const float u = uvw_u(bl, idx);
-        const float v = uvw_v(bl, idx);
-        const float w = uvw_w(bl, idx);
-
-        const float phase_index = u * l + v * m_val + w * n;
-        const float phase_offset =
-            u_offset * l + v_offset * m_val + w_offset * n;
-
-        for (size_t chan = channel_begin; chan < channel_end; ++chan) {
-          const float phase = phase_offset - (phase_index * wavenumbers(chan));
-          const std::complex<float> phasor =
-              std::exp(std::complex<float>(0.0f, phase));
-
-          for (size_t pol = 0; pol < nr_correlations_in; ++pol) {
-            const size_t pol_out = pol % nr_correlations_out;
-            pixels[pol_out] += visibilities(bl, idx, chan, pol) * phasor;
-          }
-        }
-      }
-
-      // Apply taper and store
-      const float sph = taper(y, x);
-      const size_t x_dst = (x + half_subgrid) % subgrid_size;
-      const size_t y_dst = (y + half_subgrid) % subgrid_size;
-
-      for (size_t pol = 0; pol < nr_correlations_out; ++pol) {
-        subgrid(pol, y_dst, x_dst) = pixels[pol] * sph;
-      }
-    }
-  }
-}
-
-xt::xarray<std::complex<float>> compute_phasor(int subgrid_size) {
+xt::xarray<std::complex<float>> compute_phasor(size_t subgrid_size) {
   xt::xarray<std::complex<float>> phasor =
       xt::zeros<std::complex<float>>({subgrid_size, subgrid_size});
 
-  for (int y = 0; y < subgrid_size; ++y) {
-    for (int x = 0; x < subgrid_size; ++x) {
-      float phase = M_PI * (x + y - subgrid_size) / subgrid_size;
+  for (size_t y = 0; y < subgrid_size; ++y) {
+    for (size_t x = 0; x < subgrid_size; ++x) {
+      const float phase = M_PI * (x + y - subgrid_size) / subgrid_size;
       phasor(y, x) = std::exp(std::complex<float>(0.0f, phase));
     }
   }
 
   return phasor;
-}
-
-void add_subgrid_to_grid(int s, const xt::xarray<Metadata> &metadata,
-                         const xt::xarray<std::complex<float>> &subgrids,
-                         xt::xarray<std::complex<float>> &grid,
-                         const xt::xarray<std::complex<float>> &phasor,
-                         int nr_correlations, int subgrid_size, int grid_size) {
-  const Metadata &m = metadata[s];
-  int grid_x = m.coordinate.x;
-  int grid_y = m.coordinate.y;
-
-  if (grid_x >= 0 && grid_x < grid_size - subgrid_size && grid_y >= 0 &&
-      grid_y < grid_size - subgrid_size) {
-
-    for (int y = 0; y < subgrid_size; ++y) {
-      for (int x = 0; x < subgrid_size; ++x) {
-        int x_src = (x + subgrid_size / 2) % subgrid_size;
-        int y_src = (y + subgrid_size / 2) % subgrid_size;
-
-        for (int p = 0; p < nr_correlations; ++p) {
-          grid(p, grid_y + y, grid_x + x) +=
-              subgrids(s, p, y_src, x_src) * phasor(y, x);
-        }
-      }
-    }
-  }
 }
 
 float compute_lm(float x, float subgrid_size, float image_size) {
