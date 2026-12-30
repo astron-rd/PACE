@@ -35,9 +35,9 @@ void print_timing(const std::string &name, double seconds, double percent) {
 // ====================================================
 int time_function(std::vector<std::pair<const std::string, double>> &timings,
                   std::string message, std::function<void()> function_pointer) {
-  auto t_start = std::chrono::high_resolution_clock::now();
+  auto t_start = std::chrono::steady_clock::now();
   function_pointer();
-  auto t_end = std::chrono::high_resolution_clock::now();
+  auto t_end = std::chrono::steady_clock::now();
   float duration = std::chrono::duration<float>(t_end - t_start).count();
   timings.push_back({message, duration});
 
