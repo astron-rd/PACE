@@ -86,6 +86,17 @@ repos:
             language: system
             pass_filenames: false
             always_run: true
+          - id: benchmark-dedisp-python
+            name: benchmark-dedisp-python
+            stages: [manual]
+            entry: >-
+                bash -c 'uv run --locked --project apps/dedisp/python fdd-sim signal.h5 &&
+                uv run --locked --project apps/dedisp/python fdd signal.h5 --json measurements.json &&
+                uv run --locked --project bench record measurements.json
+                --application dedisp --language python --commit "$GITHUB_SHA"'
+            language: system
+            pass_filenames: false
+            always_run: true
           - id: benchmark-idg-python
             name: benchmark-idg-python
             stages: [manual]
