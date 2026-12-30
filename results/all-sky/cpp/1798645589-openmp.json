@@ -1,0 +1,30 @@
+{
+  "version": "1.0.0",
+  "timestamp": "2026-12-30T15:46:29.421722Z",
+  "application": "all-sky",
+  "language": "cpp",
+  "framework": "openmp",
+  "commit": "8c8e459a",
+  "hardware": {
+    "cpu": {
+      "model": "AMD EPYC 9555P 64-Core Processor",
+      "threads": 16
+    },
+    "memory": {
+      "gib": 576,
+      "mts": 4800
+    }
+  },
+  "parameters": {
+    "nant": 96,
+    "npix_l": 256,
+    "npix_m": 256,
+    "n_pixels": 51040,
+    "freq": 58593800.0
+  },
+  "timings": {
+    "input": 0.0004,
+    "preprocessing": 0.000508,
+    "execution": 0.675557
+  }
+}

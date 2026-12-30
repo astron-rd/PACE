@@ -1,0 +1,35 @@
+{
+  "version": "1.0.0",
+  "timestamp": "2026-12-30T15:49:09.612501Z",
+  "application": "dedisp",
+  "language": "python",
+  "commit": "8c8e459a",
+  "hardware": {
+    "cpu": {
+      "model": "AMD EPYC 9555P 64-Core Processor",
+      "threads": 16
+    },
+    "memory": {
+      "gib": 576,
+      "mts": 4800
+    }
+  },
+  "parameters": {
+    "channel_count": 1024,
+    "bandwidth": 100.0,
+    "peak_frequency": 1581.0,
+    "frequency_resolution": 0.09765625,
+    "time_resolution": 0.00025,
+    "dm_start": 2.0,
+    "dm_end": 100.0,
+    "dm_tolerance": 1.25,
+    "pulse_width": 4.0,
+    "dm_count": 32
+  },
+  "timings": {
+    "input": 0.007835323020117357,
+    "plan": 0.00028996201581321657,
+    "execution": 55.87703381301253,
+    "output": 0.029203601996414363
+  }
+}
