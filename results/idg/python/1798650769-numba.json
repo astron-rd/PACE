@@ -1,0 +1,40 @@
+{
+  "version": "1.0.0",
+  "timestamp": "2026-12-30T17:12:49.126939Z",
+  "application": "idg",
+  "language": "python",
+  "framework": "numba",
+  "commit": "d5144ca2",
+  "hardware": {
+    "cpu": {
+      "model": "AMD EPYC 9555P 64-Core Processor",
+      "threads": 16
+    },
+    "memory": {
+      "gib": 576,
+      "mts": 4800
+    }
+  },
+  "parameters": {
+    "nr_correlations_in": 2,
+    "nr_correlations_out": 1,
+    "nr_channels": 16,
+    "nr_timesteps": 14400,
+    "nr_baselines": 190,
+    "subgrid_size": 32,
+    "grid_size": 1024,
+    "backend": "numba"
+  },
+  "timings": {
+    "load_uvw_coordinates": 0.0025746259780135006,
+    "load_frequencies": 0.00011130099301226437,
+    "load_metadata": 0.0002852120087482035,
+    "load_visibilities": 0.031920329987769946,
+    "initialize_taper": 2.319949155993527,
+    "initialize_gridder": 4.079978680238128e-6,
+    "grid_visibilities": 59.894162598007824,
+    "ifft_subgrids": 0.04569349699886516,
+    "add_subgrids_to_grid": 0.38020717701874673,
+    "transform_grid": 0.009332718997029588
+  }
+}
