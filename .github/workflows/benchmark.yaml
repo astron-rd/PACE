@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        benchmark: [dedisp-python, dedisp-rust, idg-python, idg-rust]
+        benchmark: [all-sky-python, dedisp-python, dedisp-rust, idg-python, idg-rust]
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@v10.1.0
