@@ -18,6 +18,7 @@ public:
 
     // Parse timing options
     report_timing = result["report_timing"].as<bool>();
+    json_path = result["json"].as<std::filesystem::path>();
   }
 
   const size_t nr_correlations_in = 2; // XX, YY
@@ -36,4 +37,5 @@ public:
 
   // Output timing data
   bool report_timing;
+  std::filesystem::path json_path;
 };

@@ -1,7 +1,13 @@
+#include <algorithm>
 #include <chrono>
 #include <complex>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
 #include <iostream>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <cxxopts.hpp>
@@ -54,7 +60,10 @@ cxxopts::Options setupOptions(const char *argv[]) {
 
   options.add_options("Timing")(
       "report_timing", "Report timing data",
-      cxxopts::value<bool>()->default_value(std::to_string(kReportTiming)));
+      cxxopts::value<bool>()->default_value(std::to_string(kReportTiming)))(
+      "json",
+      "Path to write benchmark measurements JSON (parameters and timings).",
+      cxxopts::value<std::filesystem::path>()->default_value(""));
 
   options.add_options("General")("h,help", "Print help");
 
@@ -73,6 +82,71 @@ cxxopts::ParseResult parseArguments(int argc, const char *argv[]) {
 
   return result;
 }
+
+namespace {
+
+// JSON key for a timed phase name, matching the timing field names in the
+// committed Rust and Python IDG results.
+std::string json_key(const std::string &phase) {
+  static const std::map<std::string, std::string> names = {
+      {"load uvws", "load_uvw_coordinates"},
+      {"load frequencies", "load_frequencies"},
+      {"derive wavenumbers", "derive_wavenumbers"},
+      {"load metadata", "load_metadata"},
+      {"load visibilities", "load_visibilities"},
+      {"generate taper", "initialize_taper"},
+      {"allocate subgrids", "allocate_subgrids"},
+      {"allocate grid", "allocate_grid"},
+      {"grid onto subgrids", "grid_visibilities"},
+      {"ifft the subgrids", "ifft_subgrids"},
+      {"add subgrids to grid", "add_subgrids_to_grid"},
+      {"transform grid", "transform_grid"},
+  };
+  const auto it = names.find(phase);
+  if (it != names.end()) {
+    return it->second;
+  }
+  std::string key = phase;
+  std::replace(key.begin(), key.end(), ' ', '_');
+  return key;
+}
+
+// Write the benchmark measurements for the run: one JSON object with a
+// parameters object and a timings object (seconds per phase). Wrapping with
+// version, timestamp, application, language, framework, commit and hardware
+// and validating the shape happens in `bench record`, so this only emits the
+// two fields the record tool expects.
+void write_measurements(
+    const std::filesystem::path &path, const Settings &settings,
+    const Inputs &inputs,
+    const std::vector<std::pair<const std::string, double>> &timings) {
+  std::ofstream out(path);
+  if (!out) {
+    std::cerr << "Cannot write measurements to " << path << "\n";
+    exit(EXIT_FAILURE);
+  }
+  out << std::setprecision(9);
+  out << "{\n"
+      << "  \"parameters\": {\n"
+      << "    \"nr_correlations_in\": " << settings.nr_correlations_in << ",\n"
+      << "    \"nr_correlations_out\": " << settings.nr_correlations_out
+      << ",\n"
+      << "    \"nr_channels\": " << inputs.frequencies.size() << ",\n"
+      << "    \"nr_timesteps\": " << inputs.uvws.shape(1) << ",\n"
+      << "    \"nr_baselines\": " << inputs.uvws.shape(0) << ",\n"
+      << "    \"subgrid_size\": " << settings.subgrid_size << ",\n"
+      << "    \"grid_size\": " << settings.grid_size << "\n"
+      << "  },\n"
+      << "  \"timings\": {\n";
+  for (size_t i = 0; i < timings.size(); ++i) {
+    out << "    \"" << json_key(timings[i].first)
+        << "\": " << timings[i].second;
+    out << (i + 1 < timings.size() ? ",\n" : "\n");
+  }
+  out << "  }\n}\n";
+}
+
+} // namespace
 
 int main(int argc, const char *argv[]) {
   // Command-line arguments
@@ -135,6 +209,10 @@ int main(int argc, const char *argv[]) {
     }
 
     print_timing("Total", total_time, 100.0);
+  }
+
+  if (!settings.json_path.empty()) {
+    write_measurements(settings.json_path, settings, inputs, timings);
   }
 
   hdf5::file::File output_file = hdf5::file::create("output.h5");
