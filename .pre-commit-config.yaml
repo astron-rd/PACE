@@ -108,6 +108,22 @@ repos:
             language: system
             pass_filenames: false
             always_run: true
+          - id: benchmark-idg-cpp
+            name: benchmark-idg-cpp
+            stages: [manual]
+            # Some rbq nodes fail git clones over HTTP/2, force HTTP/1.1.
+            entry: >-
+                bash -c 'module load spack && module load fftw hdf5 &&
+                export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.version GIT_CONFIG_VALUE_0=HTTP/1.1 &&
+                uv run --locked --project apps/idg/input idg-input &&
+                cmake -S apps/idg/cpp -B build-idg -DCMAKE_BUILD_TYPE=Release &&
+                cmake --build build-idg -j &&
+                ./build-idg/src/main --input_path inputs.h5 --json measurements.json &&
+                uv run --locked --project bench record measurements.json
+                --application idg --language cpp --framework openmp --commit "$GITHUB_SHA"'
+            language: system
+            pass_filenames: false
+            always_run: true
           - id: benchmark-all-sky-python
             name: benchmark-all-sky-python
             stages: [manual]
