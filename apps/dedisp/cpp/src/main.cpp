@@ -72,8 +72,8 @@ cxxopts::ParseResult parse_arguments(int argc, const char *argv[]) {
 
 namespace {
 
-// Shortest decimal form that round-trips, so float values print like the
-// Python implementation does, e.g. 0.00025 instead of 0.000250000012.
+// Shortest decimal form that round-trips, e.g. 0.00025 instead of
+// 0.000250000012.
 std::string number_to_string(float value) {
   char buffer[64];
   const auto result = std::to_chars(buffer, buffer + sizeof(buffer), value);
@@ -84,8 +84,7 @@ std::string number_to_string(float value) {
 // parameters object and a timings object (seconds per phase). Wrapping with
 // version, timestamp, application, language, framework, commit and hardware
 // and validating the shape happens in `bench record`, so this only emits the
-// two fields the record tool expects. The parameter and phase names match the
-// Python implementation so the results compare side by side.
+// two fields the record tool expects.
 void write_measurements(const std::filesystem::path &path,
                         const dedisp::ObservationInfo &observation,
                         const dedisp::DedispersionConstraints &constraints,
@@ -325,9 +324,7 @@ int main(int argc, const char *argv[]) {
   const std::filesystem::path json_path =
       cli_options["json"].as<std::filesystem::path>();
   if (!json_path.empty()) {
-    // The Python implementation times the plan construction and the DM list
-    // generation as one plan phase, so the C++ plan and prep timers are added
-    // up here to keep the phases comparable.
+    // Plan construction and DM list generation form one timed plan phase.
     write_measurements(json_path, observation, constraints, fdd_plan.dm_count(),
                        frequency_resolution, input_timer->duration(),
                        plan_timer->duration() + prep_timer->duration(),
