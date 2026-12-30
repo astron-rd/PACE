@@ -39,14 +39,14 @@ public:
 
   void start() {
     if (!is_running) {
-      time_start = std::chrono::high_resolution_clock::now();
+      time_start = std::chrono::steady_clock::now();
       is_running = true;
     }
   }
 
   void pause() {
     if (is_running) {
-      auto now = std::chrono::high_resolution_clock::now();
+      auto now = std::chrono::steady_clock::now();
       time_sum += now - time_start;
 
       is_running = false;
@@ -64,7 +64,7 @@ private:
   bool is_running;
 
   std::chrono::duration<double> time_sum;
-  std::chrono::high_resolution_clock::time_point time_start;
+  std::chrono::steady_clock::time_point time_start;
 };
 
 } // namespace benchmark
