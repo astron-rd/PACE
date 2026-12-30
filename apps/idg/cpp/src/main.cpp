@@ -85,8 +85,6 @@ cxxopts::ParseResult parseArguments(int argc, const char *argv[]) {
 
 namespace {
 
-// JSON key for a timed phase name, matching the timing field names in the
-// committed Rust and Python IDG results.
 std::string json_key(const std::string &phase) {
   static const std::map<std::string, std::string> names = {
       {"load uvws", "load_uvw_coordinates"},

@@ -111,7 +111,7 @@ repos:
           - id: benchmark-idg-cpp
             name: benchmark-idg-cpp
             stages: [manual]
-            # Some rbq nodes fail git clones over HTTP/2, force HTTP/1.1.
+            # Force HTTP/1.1 because HTTP/2 typically fails in CI.
             entry: >-
                 bash -c 'module load spack && module load fftw hdf5 &&
                 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.version GIT_CONFIG_VALUE_0=HTTP/1.1 &&
